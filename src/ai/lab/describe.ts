@@ -55,7 +55,9 @@ const words = (key: string) => key.replace(/([A-Z])/g, ' $1').toLowerCase()
 /** Datasheet numbers, one line per kind of part. `~` marks our own estimates. */
 function partLines(part: PartFile, ids: string[]): string[] {
   const limits = Object.entries(part.model?.params ?? {}).map(([key, q]) => `${words(key)} ${q.source === 'estimate' ? '~' : ''}${q.value}${q.as ? ` [${q.as}]` : ''}`)
-  const pins = part.pins.flatMap((p) => (p.maxVolts ? [`${p.id} takes at most ${p.maxVolts.value} V`] : []))
+  const most = new Map<number, string[]>()
+  for (const p of part.pins) if (p.maxVolts) most.set(p.maxVolts.value, [...(most.get(p.maxVolts.value) ?? []), p.id])
+  const pins = [...most].map(([volts, on]) => `${on.join(', ')} take${on.length > 1 ? '' : 's'} at most ${volts} V`)
   return [`- ${ids.join(', ')}: ${part.name}. ${part.summary}`, ...(limits.length || pins.length ? [`  ${[...limits, ...pins].join('; ')}`] : [])]
 }
 
