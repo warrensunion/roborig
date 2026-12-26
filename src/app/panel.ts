@@ -31,14 +31,15 @@ export interface BenchState {
   /** The world and the goals as they are now, with whatever the person changed. */
   readonly task: TaskFile
   /** How it all came. */
-  readonly example: { readonly robot: RobotFile; readonly task: TaskFile; /** Which part runs the sketch. */ readonly board: string }
+  readonly example: { readonly id: string; readonly robot: RobotFile; readonly task: TaskFile; /** Which part runs the sketch. */ readonly board: string }
   readonly sketch: string
   /** The sketch now on the chip. */
   readonly uploaded: string
   readonly build: Build
   /** Which layout of the task. 0 is the one drawn, and others move things a little. */
   readonly seed: number
-  readonly phase: 'loading' | 'ready' | 'failed'
+  /** Empty until there's a part on the bench. */
+  readonly phase: 'loading' | 'ready' | 'failed' | 'empty'
   readonly playing: boolean
   readonly time: number
   /** Null until the current run has something to say. */

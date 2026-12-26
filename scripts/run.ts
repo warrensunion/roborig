@@ -10,7 +10,7 @@ import { Simulation } from '../src/sim/simulation.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { task: { type: 'string' }, seed: { type: 'string', default: '0' }, serial: { type: 'boolean', default: false } },
+  options: { task: { type: 'string' }, seed: { type: 'string', default: '0' }, serial: { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' } },
 })
 const folder = positionals[0] ?? 'examples/wall-stopper'
 const robot = RobotFile.parse(JSON.parse(readFileSync(join(folder, 'robot.json'), 'utf8')))
@@ -32,7 +32,9 @@ for (const [board, file] of Object.entries(robot.firmware)) {
 const sim = await Simulation.create({ robot, task, library: LIBRARY, programs, seed: Number(values.seed) })
 const began = performance.now()
 const cpu = process.cpuUsage()
-while (sim.goalReport.outcome === 'running') {
+// With nothing to pass, it would go on for ever.
+const until = task.goals.length ? Infinity : Number(values.seconds)
+while (sim.goalReport.outcome === 'running' && sim.goalReport.time < until) {
   sim.run(0.25)
   const serial = sim.takeSerial()
   if (values.serial) process.stdout.write(serial)

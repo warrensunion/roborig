@@ -153,7 +153,12 @@
         -0.003,
         0.00381,
         -0.009
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "estimate",
+        "note": "A 5 V part. The datasheet gives \"DC 5 V\" and no limit"
+      }
     },
     {
       "id": "TRIG",
@@ -162,7 +167,12 @@
         -0.003,
         0.00127,
         -0.009
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "estimate",
+        "note": "A 5 V part. The datasheet gives \"DC 5 V\" and no limit"
+      }
     },
     {
       "id": "ECHO",
@@ -171,7 +181,12 @@
         -0.003,
         -0.00127,
         -0.009
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "estimate",
+        "note": "A 5 V part. The datasheet gives \"DC 5 V\" and no limit"
+      }
     },
     {
       "id": "GND",

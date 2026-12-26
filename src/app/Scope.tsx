@@ -1,13 +1,19 @@
 // Live graphs, stacked like a logic analyser with one shared time axis.
 import { useEffect, useMemo, useRef } from 'react'
+import { nameOf } from '../cad/import/mount.ts'
+import type { PartLibrary } from '../core/assembly.ts'
 import type { RobotFile } from '../core/format.ts'
 import type { ProbeInfo } from '../sim/protocol.ts'
 import { SAMPLE_SECONDS } from '../sim/protocol.ts'
+import { instanceOf, portOf } from './build/robot.ts'
+import { pinName } from './build/wires.ts'
 import type { Session, State } from './session.ts'
 import type { Traces } from './traces.ts'
 
 const WINDOW = 4
 const AXIS = 18
+/** The lane for a wire someone tapped. */
+const WIRE = 'wire'
 /** Readings that would only add clutter here. */
 const HIDDEN = new Set(['torque', 'running', 'aim'])
 const ORDER = ['rail', 'volts', 'amps', 'speed', 'angle', 'distance']
@@ -19,9 +25,9 @@ const PAIR = ['#c77f0a', '#2f6fb8', '#3c8a5b', '#7a55b3']
 interface Trace { index: number; probe: ProbeInfo; color: string; name: string }
 interface Lane { key: string; label: string; unit: string; range: [number, number]; mark?: ProbeInfo['mark']; share: number; traces: Trace[] }
 
-function lanesFor(probes: ProbeInfo[], robot: RobotFile): Lane[] {
+function lanesFor(traces: Traces, robot: RobotFile, library: PartLibrary, pin: string | null): Lane[] {
   const lanes = new Map<string, Lane>()
-  probes.forEach((probe, index) => {
+  traces.probes.forEach((probe, index) => {
     const [instance, reading] = probe.id.split('.') as [string, string]
     if (HIDDEN.has(reading) || SOURCES.has(probe.label)) return
     const key = `${reading} ${probe.unit}`
@@ -29,14 +35,29 @@ function lanesFor(probes: ProbeInfo[], robot: RobotFile): Lane[] {
     lane.range = [Math.min(lane.range[0], probe.range[0]), Math.max(lane.range[1], probe.range[1])]
     // Servos and plain motors together are all motors.
     if (!probe.label.startsWith('Servo')) lane.label = probe.label
-    lane.traces.push({ index, probe, color: '', name: robot.parts[instance]?.label ?? instance })
+    lane.traces.push({ index, probe, color: '', name: robot.parts[instance] ? nameOf(robot, library, instance) : instance })
     lanes.set(key, lane)
   })
   // Four readings take two lines under the heading.
   for (const lane of lanes.values()) if (lane.traces.length > 2) lane.share = 1.7
   for (const lane of lanes.values()) lane.traces.forEach((t, i) => (t.color = lane.traces.length > 1 ? PAIR[i % PAIR.length]! : SINGLE[lane.key.split(' ')[0]!] ?? '#1f5b50'))
   const rank = (l: Lane) => (ORDER.indexOf(l.key.split(' ')[0]!) + 100) % 100
-  return [...lanes.values()].sort((a, b) => rank(a) - rank(b))
+  const sorted = [...lanes.values()].sort((a, b) => rank(a) - rank(b))
+  const index = pin ? traces.wire(pin) : -1
+  if (!pin || index < 0) return sorted
+  const name = pinName(robot, library, pin)
+  const probe: ProbeInfo = { id: `${pin}.${WIRE}`, label: name, unit: 'V', range: [0, 5.5] }
+  return [{ key: WIRE, label: name, unit: 'V', range: [0, 5.5], share: 1.4, traces: [{ index, probe, color: '#1f5b50', name }] }, ...sorted]
+}
+
+/** Room for whatever is on a wire: logic at first, and more once a battery or a motor shows up on it. */
+function wireRange(traces: Traces, channel: number, from: number): [number, number] {
+  let [low, high] = [0, 5.5]
+  for (let s = from; s < traces.count; s++) {
+    if (traces.low(s, channel) < low) low = Math.floor(traces.low(s, channel))
+    if (traces.high(s, channel) > high) high = Math.ceil(traces.high(s, channel) + 0.5)
+  }
+  return [low, high]
 }
 
 const heading = ({ label, unit, traces }: Lane) =>
@@ -91,7 +112,7 @@ function draw(canvas: HTMLCanvasElement, lanes: Lane[], traces: Traces, resettin
     const top = next
     const height = (body * lane.share) / shares
     next += height
-    const [min, max] = lane.range
+    const [min, max] = lane.key === WIRE ? wireRange(traces, lane.traces[0]!.index, from) : lane.range
     const pad = 5
     const y = (v: number) => top + height - pad - ((Math.min(max, Math.max(min, v)) - min) / (max - min)) * (height - 2 * pad)
     g.fillStyle = 'rgba(20, 40, 36, 0.16)'
@@ -130,6 +151,11 @@ function draw(canvas: HTMLCanvasElement, lanes: Lane[], traces: Traces, resettin
           low = Math.min(low, traces.low(s, t.index))
           high = Math.max(high, traces.high(s, t.index))
         }
+        // Nothing was driving it.
+        if (!Number.isFinite(low) || !Number.isFinite(high)) {
+          last = null
+          continue
+        }
         let [y0, y1] = [y(high), y(low)]
         // Join to the previous column so steps draw as unbroken lines.
         if (last) [y0, y1] = [Math.min(y0, last[1]), Math.max(y1, last[0])]
@@ -140,17 +166,17 @@ function draw(canvas: HTMLCanvasElement, lanes: Lane[], traces: Traces, resettin
   })
 }
 
-export function Scope({ session, state }: { session: Session; state: State }) {
+export function Scope({ session, state, wire, onStop }: { session: Session; state: State; /** A pin whose wire is graphed too. */ wire: string | null; onStop: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const { traces, robot } = state
-  const lanes = useMemo(() => lanesFor(traces.probes, robot), [traces, robot])
+  const { traces, robot, library } = state
+  const lanes = useMemo(() => lanesFor(traces, robot, library, wire), [traces, robot, library, wire])
 
   useEffect(() => {
     const resetting = traces.probes.findIndex((p) => p.id.endsWith('.running'))
     let queued = 0
     const paint = () => {
       queued = 0
-      if (canvas.current && lanes.length) draw(canvas.current, lanes, traces, resetting)
+      if (canvas.current) draw(canvas.current, lanes, traces, resetting)
     }
     const queue = () => (queued ||= requestAnimationFrame(paint))
     session.drawHooks.add(queue)
@@ -170,7 +196,8 @@ export function Scope({ session, state }: { session: Session; state: State }) {
       <ul className="lanes" style={{ paddingBottom: AXIS, gridTemplateRows: lanes.map((l) => `minmax(0, ${l.share}fr)`).join(' ') }}>
         {lanes.map((lane) => (
           <li key={lane.key}>
-            <span className="lane-name">{heading(lane)}</span>
+            <span className="lane-name" title={lane.key === WIRE ? lane.label : undefined}>{lane.key === WIRE ? `${portOf(wire!)}, ${nameOf(robot, library, instanceOf(wire!))}` : heading(lane)}</span>
+            {lane.key === WIRE && <button type="button" className="plain" aria-label={`Stop graphing ${lane.label}`} title="Stop graphing this wire" onClick={onStop}>×</button>}
             {lane.traces.map((t) => (
               <span key={t.probe.id} className="lane-value" title={t.name} style={{ color: t.color }}>
                 {show(traces.latest(t.index), lane.unit, lane.traces.length > 1)}
@@ -180,6 +207,7 @@ export function Scope({ session, state }: { session: Session; state: State }) {
         ))}
       </ul>
       <canvas ref={canvas} aria-hidden="true" />
+      {!lanes.length && <p>Whatever the robot measures is graphed here.</p>}
     </section>
   )
 }

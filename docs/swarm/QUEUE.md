@@ -3,7 +3,7 @@
 Kept by the lead session. [README.md](README.md) says who owns what.
 
 On December 24 Warren chose to have one session do these in turn, not a swarm. The order followed the milestones: 03, 06, 04, 08.
-Next are 05 and 11, the two ways Warren wants to get a robot in, then the rest.
+Then 05 and 11, the two ways Warren wants to get a robot in, then the rest.
 
 ## Jobs
 
@@ -13,12 +13,12 @@ Next are 05 and 11, the two ways Warren wants to get a robot in, then the rest.
 | 02 Chips | Ready |
 | 03 Arm and gripper | Done. [Results](results/03-arm-and-gripper.md) |
 | 04 CAD import | Done. [Results](results/04-cad-import.md) |
-| 05 Builder | Next. It's one of the two ways to get your own robot in, see "What it's for" in [KICKOFF.md](../KICKOFF.md) |
+| 05 Builder | Done. [Results](results/05-builder.md) |
 | 06 AI tools | Done. [Results](results/06-ai-tools.md) |
 | 07 Sensors and power | Ready |
 | 08 Shape editor | Done. [Results](results/08-shape-editor.md) |
 | 09 Chat panel | Ready |
-| 11 Build specs | After 05. Needs Warren to show what a spec looks like |
+| 11 Build specs | Next. Needs Warren to show what a spec looks like |
 | 10 Red team | After the others land |
 
 ## When a job finishes

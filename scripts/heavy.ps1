@@ -5,6 +5,7 @@
 $name = if ($env:HEAVY_LOCK) { $env:HEAVY_LOCK } else { 'Global\projects-heavy-job' }
 $lock = New-Object Threading.Mutex($false, $name)
 
+# -1 waits for as long as it takes.
 function Get-Lock([int]$ms) {
   try { return $lock.WaitOne($ms) } catch [Threading.AbandonedMutexException] { return $true }
 }
@@ -12,7 +13,9 @@ function Get-Lock([int]$ms) {
 if (-not $args.Count) { Write-Error 'Give a command to run'; exit 2 }
 if (-not (Get-Lock 0)) {
   [Console]::Error.WriteLine('Waiting for another heavy job on this laptop to finish')
-  while (-not (Get-Lock 1000)) { }
+  # In one go. Waiting a second at a time would go to the back of the queue every second,
+  # and never get a turn while other projects are waiting too.
+  $null = Get-Lock -1
 }
 try {
   # @() keeps a single argument whole. Splatting a bare string would pass it letter by letter.

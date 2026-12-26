@@ -148,13 +148,19 @@ function without(robot: RobotFile, instance: string): RobotFile {
 
 /**
  * The robot without the part, keeping every other change made since. What it held goes back where it was. Then anything
- * the robot `came` with that had made way for a part of the person's own goes back too, once its place is free.
+ * the robot `came` with that had made way for a part of the person's own goes back too, if this frees a place for
+ * it. If its place was free all along, someone took it off themselves, and it stays off.
  * With another of their parts still standing on this one, what comes out doesn't go together.
  */
 export function takeOff(robot: RobotFile, library: PartLibrary, { instance, was }: Placed, came: RobotFile): RobotFile {
   if (!robot.parts[instance]) return robot
   let out = without(robot, instance)
-  const free = (ref: string) => portAt(out, library, ref).area !== undefined || !out.mounts.some((m) => m.to === ref)
+  // The frame may have been swapped for one without that place.
+  const placeAt = (r: RobotFile, ref: string) => partOf(r, library, instanceOf(ref))?.ports.find((p) => `${instanceOf(ref)}.${p.id}` === ref)
+  const free = (ref: string) => {
+    const place = placeAt(out, ref)
+    return !!place && (place.area !== undefined || !out.mounts.some((m) => m.to === ref))
+  }
   const held = out.mounts.find((m) => instanceOf(m.to) === instance)
   if (held) {
     const back = was?.port === held.port ? was : null
@@ -163,9 +169,15 @@ export function takeOff(robot: RobotFile, library: PartLibrary, { instance, was 
     if (spare) out = without(out, instanceOf(held.port))
     else out = { ...out, mounts: out.mounts.flatMap((m) => (m !== held ? [m] : back && free(back.to) ? [back] : [])) }
   }
+  const seat = robot.mounts.find((m) => instanceOf(m.port) === instance)
+  // On another of their parts it may have replaced something that part was holding, whose own place is free.
+  const onTheirs = seat && partOf(robot, library, instanceOf(seat.to))?.category === 'custom'
+  const taken = (ref: string) => !robot.parts[instanceOf(ref)] || (placeAt(robot, ref)?.area === undefined && robot.mounts.some((m) => m.to === ref))
   for (const m of came.mounts) {
     const id = instanceOf(m.port)
-    if (!out.parts[id] && out.parts[instanceOf(m.to)] && free(m.to)) out = { ...out, parts: { ...out.parts, [id]: came.parts[id]! }, mounts: [...out.mounts, m] }
+    // Nothing else ever makes way.
+    if (partOf(came, library, id)?.category !== 'custom') continue
+    if ((onTheirs || taken(m.to)) && !out.parts[id] && out.parts[instanceOf(m.to)] && free(m.to)) out = { ...out, parts: { ...out.parts, [id]: came.parts[id]! }, mounts: [...out.mounts, m] }
   }
   return out
 }
@@ -191,7 +203,8 @@ export function boxesFrom(robot: RobotFile, library: PartLibrary, ref: string): 
 /** The clear spot nearest the middle, or the middle if there isn't one. */
 function clearSpot(robot: RobotFile, library: PartLibrary, part: PartFile, base: Base, plain: Way): Way {
   const [roomX, roomY] = roomAt(robot, library, base.to)
-  const step = 0.004
+  // A big plate has millions of spots 4 mm apart.
+  const step = 0.004 * Math.max(1, Math.ceil(Math.max(roomX, roomY) / 0.2))
   let best = { way: plain, far: Infinity }
   for (const turn of [0, 90]) {
     const tried = putOn(robot, library, part, base, null, { ...plain, turn })

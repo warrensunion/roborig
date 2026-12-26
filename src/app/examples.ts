@@ -21,6 +21,10 @@ function need<T>(files: Record<string, T>, path: string): T {
   return found
 }
 
+/** The worlds a robot can be tried in. The one with nothing in it comes first. */
+export const TASKS: TaskFile[] = Object.keys(json).filter((path) => /\/tasks\//.test(path)).map((path) => TaskFile.parse(json[path]))
+  .sort((a, b) => a.goals.length - b.goals.length || a.title.localeCompare(b.title))
+
 /** Every folder in examples/ that has an example.json, so adding one needs no change here. */
 export const EXAMPLES: Example[] = Object.keys(json)
   .flatMap((path) => /examples\/([^/]+)\/example\.json$/.exec(path)?.[1] ?? [])

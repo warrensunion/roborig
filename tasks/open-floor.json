@@ -1,0 +1,17 @@
+{
+  "format": "roborig.task/1",
+  "id": "open-floor",
+  "title": "Open floor",
+  "ask": "Nothing to pass. Run it and see what it does.",
+  "objects": [],
+  "start": {
+    "pos": [
+      0,
+      0,
+      0
+    ],
+    "yaw": 0
+  },
+  "timeLimit": 3600,
+  "goals": []
+}

@@ -112,7 +112,12 @@
         0.00762,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "AIN2",
@@ -121,7 +126,12 @@
         0.00508,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "AIN1",
@@ -130,7 +140,12 @@
         0.00254,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "STBY",
@@ -139,7 +154,12 @@
         0.0,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "BIN1",
@@ -148,7 +168,12 @@
         -0.00254,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "BIN2",
@@ -157,7 +182,12 @@
         -0.00508,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "PWMB",
@@ -166,7 +196,12 @@
         -0.00762,
         0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VIN -0.2 to 6 V"
+      }
     },
     {
       "id": "VM",
@@ -189,7 +224,12 @@
         0.00508,
         -0.0089,
         0.006
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "toshiba",
+        "as": "Absolute maximum VCC 6 V"
+      }
     },
     {
       "id": "GND",

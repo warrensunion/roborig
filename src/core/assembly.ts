@@ -40,6 +40,10 @@ const split = (ref: string): [string, string] => {
   return [ref.slice(0, dot), ref.slice(dot + 1)]
 }
 
+/** Whether two kinds of port go together. A face of a person's own part takes anything. */
+export const fits = (a: string, b: string): boolean => a === b || a === 'any' || b === 'any'
+
+/** A robot with no parts yet has no bodies. Anything else has to be in one piece. */
 export function assemble(robot: RobotFile, library: PartLibrary): Assembly {
   const parts = new Map<string, PartFile>()
   for (const [instance, { part }] of Object.entries(robot.parts)) {
@@ -84,6 +88,7 @@ function placeBodies(robot: RobotFile, parts: Map<string, PartFile>): AssembledB
     if (loose) throw new Error(`${part.id}: body "${loose.id}" has no joint to the rest of the part`)
   }
 
+  if (!parts.size) return bodies
   const root = parts.get(robot.root)
   if (!root) throw new Error(`Root part "${robot.root}" is not in the robot`)
   addPart(robot.root, root.bodies[0]!.id, null, IDENTITY)
@@ -99,7 +104,7 @@ function placeBodies(robot: RobotFile, parts: Map<string, PartFile>): AssembledB
         continue
       }
       if (placed.has(child.instance)) throw new Error(`${child.instance} is mounted twice`)
-      if (child.port.kind !== parent.port.kind) {
+      if (!fits(child.port.kind, parent.port.kind)) {
         throw new Error(`${mount.port} (${child.port.kind}) does not fit ${mount.to} (${parent.port.kind})`)
       }
       const [dx, dy] = mount.offset

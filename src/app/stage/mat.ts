@@ -73,7 +73,8 @@ export function cuttingMat(anisotropy: number): THREE.Group {
   // Shape geometry uses metres as texture coordinates. Ten tiles per metre makes each one 10 cm.
   const texture = gridTexture(anisotropy)
   texture.repeat.set(10, 10)
-  const mat = new THREE.Mesh(new THREE.ShapeGeometry(outline, 12), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 }))
+  // Drawn as if a hair lower, or a part lying flat on it would flicker.
+  const mat = new THREE.Mesh(new THREE.ShapeGeometry(outline, 12), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }))
   mat.receiveShadow = true
   group.add(mat)
 
@@ -87,4 +88,24 @@ export function cuttingMat(anisotropy: number): THREE.Group {
   bench.receiveShadow = true
   group.add(bench)
   return group
+}
+
+/** Says which way the robot faces, printed on the mat ahead of it. Lies along x, with its middle at its origin. */
+export function frontMark(anisotropy: number): THREE.Mesh {
+  const [long, high, scale] = [0.05, 0.016, 8000]
+  const canvas = Object.assign(document.createElement('canvas'), { width: long * scale, height: high * scale })
+  const g = canvas.getContext('2d')!
+  g.fillStyle = g.strokeStyle = `rgba(${LINE}, 0.95)`
+  g.font = `600 ${0.0085 * scale}px "Martian Mono Variable", monospace`
+  g.textBaseline = 'middle'
+  g.fillText('FRONT', 0.002 * scale, (high * scale) / 2)
+  g.lineWidth = 0.0013 * scale
+  g.lineJoin = 'round'
+  g.beginPath()
+  for (const [x, y] of [[0.041, 0.0035], [0.0455, 0.008], [0.041, 0.0125]] as const) g.lineTo(x * scale, y * scale)
+  g.stroke()
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = anisotropy
+  return new THREE.Mesh(new THREE.PlaneGeometry(long, high), new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }))
 }

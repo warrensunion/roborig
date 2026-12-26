@@ -67,13 +67,15 @@ This is the format everything depends on.
   | `servo-micro-mount`, `servo-micro-horn` | The same for an SG90-size servo |
   | `tool` | The end of an arm, for a gripper or anything else it carries |
   | `finger` | A jaw of the bare gripper, for a finger of your own. x points at the other jaw |
+  | `any` | A face of a person's own part, which meets every kind. `withFaces` in `src/app/build/seats.ts` adds six, one on each side of the box round it. Parts we ship never use it |
 
 - **Ground pins** are called `GND`, or `-` on a battery or a bare sensor. A part with neither can't send or receive a digital signal.
 
 ### Robot: `robot.json`
 
 Parts by name, one `root`, `mounts` that fix a port onto a port, `wires` from pin to pin, and which sketch each board runs. It holds
-no positions, because they follow from the mounts.
+no positions, because they follow from the mounts. Every part hangs from the root, so a robot is always one connected thing. An empty one
+has no parts and its root is `none`.
 
 ### Task: `tasks/<id>.json`
 
@@ -90,7 +92,7 @@ and nothing touches it.
 | `inside` | Its centre is in a box fixed to another object |
 | `released`, `resting` | The robot isn't touching it, and it has stopped moving |
 
-A run passes when every goal holds at the same moment. Goals measure the physics, never what the robot reports.
+A task with no goals, such as `open-floor`, has nothing to pass and just runs. Otherwise a run passes when every goal holds at the same moment. Goals measure the physics, never what the robot reports.
 
 ### Example: `examples/<id>/`
 
@@ -140,9 +142,28 @@ now, and a few ways to change it: `open` a whole setup with its compiled program
   `src/sim/rest.ts` first stands the changed thing on whatever is under it, the robot included, and takes along what it holds up. Nothing
   else moves. Something fixed can't be put inside the robot. A layout that would put one thing inside or on top of another, or start the robot
   inside something, is drawn again, in the end with smaller moves. With no room at all it's Layout 0.
-- **Changes last until the page is reloaded.** Each example is kept as it was left while another is open, with its own copy of any part of
+- **Changes are kept.** Each example and each of the person's robots stays as it was left, with its own copy of any part of
   the person's that's on its robot, because the places a part is held by are marked on the part. Taking one off puts back what
   the example came with there. A program still compiling is dropped when something else goes on the bench.
+
+## Building by hand
+
+`src/app/build/` works out every change, and `src/app/stage/` draws it and follows the pointer. Neither touches the physics: a change makes a
+new `robot.json`, and the simulation starts again from that.
+
+- **`robot.ts`** has one function per change: add, move, swap, turn, remove, join, cut. Each gives back a robot that still goes together, or
+  throws a sentence the person can act on. `seats.ts` says where a part fits, best place first.
+- **Undo** (`history.ts`) remembers whole robots and worlds, not steps, so it can't drift. Changes to one number in a row count as one. It
+  lives as long as the page does.
+- **Keeping work** (`keep.ts`). Robots, changed examples and the person's own parts go in this browser's IndexedDB, under `roborig`. Something
+  a newer or older version can't read is left alone and not shown. A tab saves only what was changed in it.
+- **Start over** puts an example back how it came, and is a change like any other, so Undo brings the work back. **Back to start** puts the robot
+  back and waits.
+- **Files** (`file.ts`). `roborig.project/1` holds the robot, the person's parts that are on it, the task and the sketch. A plain `robot.json`
+  opens too. A file is untrusted: it's checked against the format and size limits, can't replace a part of ours, and can't make the
+  page fetch anything. It never holds a compiled program, so what runs is always what you can read.
+- **The check before Run** is `check` in `src/circuits/check.ts`, which the AI tools use as well. A fault asks first. A warning is only shown.
+  It compares each supply with the pin's `maxVolts` from the part's file: a little over is a warning, more than a tenth over is a fault.
 
 ## CAD
 

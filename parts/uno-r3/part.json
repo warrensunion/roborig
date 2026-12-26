@@ -173,7 +173,13 @@
         0.0292,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D1",
@@ -182,7 +188,13 @@
         0.02666,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D2",
@@ -191,7 +203,13 @@
         0.02412,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D3",
@@ -200,7 +218,13 @@
         0.02158,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D4",
@@ -209,7 +233,13 @@
         0.01904,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D5",
@@ -218,7 +248,13 @@
         0.0165,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D6",
@@ -227,7 +263,13 @@
         0.01396,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D7",
@@ -236,7 +278,13 @@
         0.01142,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D8",
@@ -245,7 +293,13 @@
         0.007356,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D9",
@@ -254,7 +308,13 @@
         0.004816,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D10",
@@ -263,7 +323,13 @@
         0.002276,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D11",
@@ -272,7 +338,13 @@
         -0.000264,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D12",
@@ -281,7 +353,13 @@
         -0.002804,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "D13",
@@ -290,7 +368,13 @@
         -0.005344,
         0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "GND",
@@ -326,7 +410,12 @@
         0.0038,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 6,
+        "source": "atmega",
+        "as": "Maximum operating voltage 6.0 V"
+      }
     },
     {
       "id": "VIN",
@@ -350,7 +439,13 @@
         0.0165,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "A1",
@@ -359,7 +454,13 @@
         0.01904,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "A2",
@@ -368,7 +469,13 @@
         0.02158,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "A3",
@@ -377,7 +484,13 @@
         0.02412,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "A4",
@@ -386,7 +499,13 @@
         0.02666,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     },
     {
       "id": "A5",
@@ -395,7 +514,13 @@
         0.0292,
         -0.02413,
         0.0094
-      ]
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "atmega",
+        "as": "Voltage on any pin except RESET: VCC + 0.5 V",
+        "note": "With the chip on 5 V"
+      }
     }
   ],
   "ties": [
@@ -427,6 +552,11 @@
         "value": 25,
         "source": "atmega",
         "as": "20 mA per pin; about 0.5 V drop"
+      },
+      "pinLimitAmps": {
+        "value": 0.04,
+        "source": "atmega",
+        "as": "DC current per I/O pin 40.0 mA"
       },
       "pullupOhms": {
         "value": 35000,

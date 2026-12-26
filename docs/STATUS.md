@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-25.
+Updated 2026-12-26.
 
 ## See it
 
@@ -12,6 +12,9 @@ Install and start:
 Open http://localhost:5173 and press Run. The robot drives to the wall and stops. Open **Pick up the wood** to see the arm find a block and drop it in a bin, or **Brown-out** to see weak batteries reset the Uno. Click a part to see its datasheet numbers; click the battery to swap it. Open **Import** and press **Try the sample bracket** to put a CAD part on the robot.
 
 To make your own part, open **Pick up the can**, then **Shapes**, then **Notched finger**. Change it, press **Use it**, choose the left jaw, **Use the underside**, **Put it on**, and Run. **World** adds things of your own around the robot.
+
+**To copy your own robot**, press **New robot**. Drag parts on from **Build**, click a pin and then another to join them, pick what to test it on, write the
+sketch in **Firmware** and press Upload. It's kept in this browser, and **Save to a file** gives you a copy.
 
 Edit the code and press Upload to compile it and put it on the chip. That needs the Arduino compiler, once: `npm run setup:arduino`. The examples run without it, from the `.hex` files beside them.
 
@@ -26,6 +29,9 @@ Without the browser: `node scripts/run.ts examples/wall-stopper --serial`. Tests
 - Milestone 5: draw a part in the app and use it. Fingers designed there lift a soup can that the standard gripper can't get round, because
   it opens to 63.4 mm and the can is 65.3 mm. Sketches with rules, solids you can go back and change, gears, and STL and STEP to take
   away. Details in [its results](swarm/results/08-shape-editor.md).
+- Your own robot, by hand: a copy of the wall stopper built from an empty bench, once with the mouse and once with only the keyboard, stops before the wall
+  like the original. Parts snap to places that fit, every change can be undone, and the wiring is checked for the common mistakes before it runs. Details in
+  [its results](swarm/results/05-builder.md).
 - Your own objects: add boxes, balls, cylinders, ramps or any part you made to the world, drag them about, and swap one for the thing the
   robot is meant to pick up.
 - Brown-out: motor load sags the battery, the 5 V rail falls below 2.7 V, and the chip resets and restarts.
@@ -49,11 +55,12 @@ On a quiet computer the Node figure should land near the last column. That's an 
 
 ## Not done yet
 
-- **You can't build your own robot from nothing yet.** You can only change the ones here. That's next: [the Builder](swarm/05-builder.md) for
-  copying your robot by hand, then [build specs](swarm/11-build-specs.md) for reading one in.
+- **It can't read a build spec yet.** You can copy a robot by hand. Reading one in is [job 11](swarm/11-build-specs.md), and needs an example of yours.
+- You can only build from the parts here, plus shapes you draw or import. Goals of your own aren't there either: pick one of the three tasks, or the
+  open floor.
 - The rest of the work is written up as jobs in [swarm/](swarm/README.md), done one after another rather than all at once. [QUEUE.md](swarm/QUEUE.md) says which are done.
 - AI is an empty tab, hidden unless the address ends in `?panels`.
-- Imported parts, shapes and things you add are gone when the page is reloaded. Save a shape with **Design, to change later**. Nothing in the app saves robots yet.
+- Undo starts afresh when the page is reloaded. With one robot open in two tabs, the last one changed is what's kept.
 
 ## Known differences from reality
 

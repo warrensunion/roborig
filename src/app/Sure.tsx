@@ -7,7 +7,7 @@ export function Sure({ label, ask, about, className = 'plain', onSure }: Props) 
   const [sure, setSure] = useState(false)
   useEffect(() => {
     if (!sure) return
-    const id = setTimeout(() => setSure(false), 4000)
+    const id = setTimeout(() => setSure(false), 8000)
     return () => clearTimeout(id)
   }, [sure])
   return <button type="button" className={sure ? 'sure' : className} aria-label={sure ? `${about}, for good` : about} onClick={() => (sure ? (setSure(false), onSure()) : setSure(true))}>{sure ? ask : label}</button>

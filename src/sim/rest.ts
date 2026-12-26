@@ -246,11 +246,16 @@ export function layoutsOf(task: TaskFile, robot: Assembly): (next: TaskFile) => 
 
 /** Every body of the robot where it starts, as things to keep clear of. */
 export function robotAt(robot: Assembly, start: TaskFile['start']): Solid[] {
-  const poses = new Map<string, Pose>()
-  return robot.bodies.flatMap(({ name, parent, pose, body }) => {
-    const at = parent ? compose(poses.get(parent)!, pose) : rootPose(robot, start)
-    poses.set(name, at)
+  const poses = startPoses(robot, start)
+  return robot.bodies.flatMap(({ name, body }) => {
     const [shape, ...more] = body.shapes.filter((s) => s.collide)
-    return shape ? [{ id: name, shape, more, ...at }] : []
+    return shape ? [{ id: name, shape, more, ...poses.get(name)! }] : []
   })
+}
+
+/** Where the physics will put every body of the robot before anything moves. */
+export function startPoses(robot: Assembly, start: TaskFile['start']): Map<string, Pose> {
+  const poses = new Map<string, Pose>()
+  for (const { name, parent, pose } of robot.bodies) poses.set(name, parent ? compose(poses.get(parent)!, pose) : rootPose(robot, start))
+  return poses
 }

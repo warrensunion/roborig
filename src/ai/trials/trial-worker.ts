@@ -8,6 +8,7 @@ const job = workerData as Job
 parentPort!.on('message', async (seed: number) => {
   const sim = await Simulation.create({ ...job, library: LIBRARY, seed })
   try {
+    if (!job.task.goals.length) throw new Error(`${job.task.title} has nothing to pass, so there's nothing to try`)
     // The task's own time limit ends every run.
     while (sim.goalReport.outcome === 'running') sim.run(0.1)
     const { outcome, time, reason, goals } = sim.goalReport
