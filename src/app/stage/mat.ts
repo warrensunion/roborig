@@ -73,7 +73,8 @@ export function cuttingMat(anisotropy: number): THREE.Group {
   // Shape geometry uses metres as texture coordinates. Ten tiles per metre makes each one 10 cm.
   const texture = gridTexture(anisotropy)
   texture.repeat.set(10, 10)
-  const mat = new THREE.Mesh(new THREE.ShapeGeometry(outline, 12), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 }))
+  // Drawn as if a hair lower, or a part lying flat on it would flicker.
+  const mat = new THREE.Mesh(new THREE.ShapeGeometry(outline, 12), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }))
   mat.receiveShadow = true
   group.add(mat)
 
