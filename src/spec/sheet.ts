@@ -79,6 +79,7 @@ function wordList(xml: string): string[] {
 
 function cellsIn(xml: string, words: readonly string[]): string[][] {
   const rows: string[][] = []
+  let total = 0
   let [row, column, kind, reading, value] = [-1, -1, '', false, '']
   const walk = tags(xml, (text) => {
     if (reading) value += text
@@ -99,6 +100,8 @@ function cellsIn(xml: string, words: readonly string[]): string[][] {
       value = ''
     } else if (name === 'c' && row >= 0 && column >= 0 && column < MOST_COLUMNS) {
       const text = kind === 's' ? words[Number(value)] ?? '' : kind === 'e' ? '' : kind === 'b' ? (value === '1' ? 'yes' : 'no') : plain(value)
+      // One long text can be in thousands of cells.
+      if ((total += text.length) > MOST.characters) throw new Problem('That’s too long to be a build spec')
       while (rows.length <= row) rows.push([])
       while (rows[row]!.length < column) rows[row]!.push('')
       rows[row]![column] = text.replace(/\s+/g, ' ').trim()

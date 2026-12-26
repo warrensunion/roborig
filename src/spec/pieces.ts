@@ -7,10 +7,11 @@ import type { PartLibrary } from '../core/assembly.ts'
 import { boundsOf } from '../core/bounds.ts'
 import { PartFile, type RobotFile, type Vec3 } from '../core/format.ts'
 import { compose, mountPose, rotate, type Pose } from '../core/math.ts'
-import { draftOf, type Draft, type NewRow } from './draft.ts'
+import { Problem } from '../cad/problem.ts'
+import { draftOf, MOST, type Draft, type NewRow } from './draft.ts'
 import { matchPart } from './match.ts'
 import type { Answers } from './settle.ts'
-import { capital, tokens } from './words.ts'
+import { capital, listOf, tokens } from './words.ts'
 
 /** Metres, in the file's own directions. */
 export interface Piece { id: number; name: string; /** This one of them, if the file tells them apart. */ called: string; min: Vec3; max: Vec3; children: Piece[] }
@@ -34,7 +35,14 @@ function turned(p: Piece, stand: Stand): Box {
 }
 
 /** Screws and the like hold parts where they are already. */
-const FASTENER = /\b(screws?|nuts?|bolts?|washers?|stand-?offs?|spacers?|rivets?|inserts?|m[2-8](\s?x\s?\d+)?|din\s?\d+|iso\s?\d{4,})\b/i
+const FASTENER = /^(screws?|nuts?|bolts?|washers?|stand-?offs?|spacers?|rivets?|inserts?|m[2-8]|din|iso)$/i
+/** What else is in the name of a screw. With any other word in it, "bolt-on sensor bracket" is a part. */
+const OF_FASTENERS = /^(\d.*|x|mm|in|inch|m\d.*|din.*|iso.*|a[24]|head|cap|hex|hexagon|flat|pan|button|socket|round|countersunk|machine|self|tapping|threading|lock|locking|nyloc|nylon|brass|steel|stainless|zinc|black|plated|spring|star|heat|heatset|set|threaded|thread|male|female|long|short|wood|plastic|phillips|torx|allen|grub|t|with|and|for|the|of|x\d+)$/i
+export const isFastener = (name: string): boolean => {
+  const words = name.split(/[^a-z0-9.]+/i).filter(Boolean)
+  const size = /^m[2-8](x\d+(\.\d+)?)?$/i
+  return words.some((w) => FASTENER.test(w) || size.test(w)) && words.every((w) => FASTENER.test(w) || OF_FASTENERS.test(w))
+}
 /** "TT Motor v3:1" is the first TT Motor. */
 const tidy = (name: string) => name.replace(/:\d+$/, '').replace(/<\d+>$/, '').replace(/(?<=[\s_-])v\d+$/i, '').replace(/[_\s]+/g, ' ').replace(/[\s-]+$/, '').trim()
 
@@ -44,15 +52,19 @@ export interface Item { ref: string; says: string; piece: Piece; known: boolean 
 export function itemsIn(pieces: readonly Piece[], library: PartLibrary): { items: Item[]; fasteners: Piece[] } {
   const items: Item[] = []
   const fasteners: Piece[] = []
-  const found = (p: Piece): string | null => [p.name, p.called].map(tidy).find((n) => matchPart(n, library).state !== 'ask') ?? null
+  const known = new Map<Piece, string | null>()
+  const found = (p: Piece): string | null => {
+    if (!known.has(p)) known.set(p, [p.name, p.called].map(tidy).find((n) => matchPart(n, library).state !== 'ask') ?? null)
+    return known.get(p)!
+  }
   const holds = (p: Piece): boolean => found(p) !== null || p.children.some(holds)
   const visit = (p: Piece) => {
-    const known = found(p)
-    if (known === null && p.children.some(holds)) return p.children.forEach(visit)
-    if (known === null && FASTENER.test(p.name)) return void fasteners.push(p)
+    const says = found(p)
+    if (says === null && p.children.some(holds)) return p.children.forEach(visit)
+    if (says === null && isFastener(tidy(p.name))) return void fasteners.push(p)
     const plain = tidy(p.called) || tidy(p.name)
     const same = items.filter((i) => i.ref === plain || i.ref.startsWith(`${plain} `)).length
-    items.push({ ref: same ? `${plain} ${same + 1}` : plain, says: known ?? tidy(p.name), piece: p, known: known !== null })
+    items.push({ ref: same ? `${plain} ${same + 1}` : plain, says: says ?? tidy(p.name), piece: p, known: says !== null })
   }
   pieces.forEach(visit)
   return { items, fasteners }
@@ -243,6 +255,7 @@ function renamed(items: readonly Item[], partFor: (i: Item) => PartFile | null, 
  */
 export function draftOfPieces(name: string, pieces: readonly Piece[], library: PartLibrary, answers: Answers, listed: readonly Listed[] = []): { draft: Draft; stand: Stand | null } {
   const { items, fasteners } = itemsIn(pieces, library)
+  if (items.length > MOST.parts) throw new Problem(`That assembly has ${items.length} parts, not counting screws, and RoboRig takes ${MOST.parts} at most. Leave the small ones out when you export it`)
   const answered = (i: Item) => (Object.hasOwn(answers, `part ${i.ref}`) ? answers[`part ${i.ref}`]! : null)
   const kept = items.filter((i) => answered(i) !== '')
   const partFor = (i: Item) => library.get(answered(i) ?? '') ?? matchPart(i.says, library).part
@@ -293,6 +306,6 @@ export function draftOfPieces(name: string, pieces: readonly Piece[], library: P
       rows.push({ kind: 'place', at: 'the CAD file', text: `${ref}  ${says}`, ref, says, exact: { on, port: put.port, offset: put.offset, turn: put.turn, doubt, either: put.either } })
     }
   }
-  if (fasteners.length) rows.push({ kind: 'lost', at: 'the CAD file', text: `${fasteners.length} screws and other fixings`, why: 'Parts here are already held where they’re put, so these were left out. Their weight isn’t counted.' })
+  if (fasteners.length) rows.push({ kind: 'lost', at: 'the CAD file', text: `${fasteners.length} screws and other fixings: ${listOf([...new Set(fasteners.map((p) => tidy(p.name)))], 6)}`, why: 'Parts here are already held where they’re put, so these were left out. Their weight isn’t counted.' })
   return { draft: draftOf(name, rows, null), stand: fit?.stand ?? null }
 }
