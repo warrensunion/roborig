@@ -41,8 +41,37 @@ function geometries(shape: Shape): THREE.BufferGeometry[] {
     }
     case 'cylinder': return [cylinder(shape.radius, shape.length)]
     case 'sphere': return [new THREE.SphereGeometry(shape.radius, 32, 20)]
-    // The real surface if the part has one, or else the pieces it collides with.
-    case 'mesh': return shape.display ? [surface(readGlb(fromDataUrl(shape.display)))] : shape.hulls.map((hull) => new ConvexGeometry(hull.map((p) => new THREE.Vector3(...p))))
+    case 'mesh': return drawnSurface(shape.display) ?? shape.hulls.map((hull) => new ConvexGeometry(hull.map((p) => new THREE.Vector3(...p))))
+  }
+}
+
+/** The real surface, if the part has one that can be read. Otherwise the pieces it collides with are drawn. */
+function drawnSurface(display: string | undefined): THREE.BufferGeometry[] | null {
+  try {
+    return display ? [surface(readGlb(fromDataUrl(display)))] : null
+  } catch {
+    return null
+  }
+}
+
+/** Keeps the geometry of what's on the bench, so changing one part doesn't draw all the others from scratch. */
+export class Shapes {
+  private made = new Map<Shape, THREE.BufferGeometry[]>()
+  private used = new Set<Shape>()
+
+  meshes(shape: Shape): THREE.Mesh[] {
+    this.used.add(shape)
+    let made = this.made.get(shape)
+    if (!made) this.made.set(shape, (made = geometries(shape)))
+    return dressed(shape, made)
+  }
+  /** Lets go of everything not asked for since last time. */
+  sweep(): void {
+    for (const [shape, made] of this.made) if (!this.used.has(shape)) {
+      for (const g of made) g.dispose()
+      this.made.delete(shape)
+    }
+    this.used = new Set()
   }
 }
 
@@ -54,8 +83,10 @@ export function surface({ positions, indices }: TriMesh): THREE.BufferGeometry {
   return toCreasedNormals(g, 0.6)
 }
 
-export function solid(shape: Shape): THREE.Mesh[] {
-  return geometries(shape).map((geometry) => {
+export const solid = (shape: Shape): THREE.Mesh[] => dressed(shape, geometries(shape))
+
+function dressed(shape: Shape, made: THREE.BufferGeometry[]): THREE.Mesh[] {
+  return made.map((geometry) => {
     const mesh = new THREE.Mesh(geometry, material(shape.color, shape.finish))
     mesh.position.set(...shape.pos)
     mesh.quaternion.set(shape.quat[1], shape.quat[2], shape.quat[3], shape.quat[0])

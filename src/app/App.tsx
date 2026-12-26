@@ -1,5 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Boundary } from './Boundary.tsx'
+import { BuildPanel } from './build/BuildPanel.tsx'
+import { openMemory } from './build/keep.ts'
+import { boardOf, instanceOf, isEmpty, type Wire } from './build/robot.ts'
+import { useBuild } from './build/useBuild.ts'
 import { Editor } from './Editor.tsx'
 import { EXAMPLES } from './examples.ts'
 import { PANELS } from './panels.ts'
@@ -7,79 +11,151 @@ import { PartCard } from './PartCard.tsx'
 import { Scope } from './Scope.tsx'
 import { Session, type State } from './session.ts'
 import { Stage } from './Stage.tsx'
+import type { StageScene } from './stage/scene.ts'
 import { Sure } from './Sure.tsx'
 import { standIns } from './world/things.ts'
 
 const RATES = [0.1, 0.25, 1]
 const TABS = PANELS.map((p) => ({ ...p, Body: lazy(p.load) }))
 
+const FULL = 'This browser has no room to keep any more of your work. Save your robot to a file.'
+const FORGETS = 'This browser won’t keep your work after you close the page. Save your robot to a file.'
+
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
+  const [unkept, setUnkept] = useState<string | null>(null)
   useEffect(() => {
-    const s = new Session()
-    setSession(s)
-    return () => s.dispose()
+    let mine: Session | null = null
+    let gone = false
+    const keep = () => mine?.keepNow()
+    void openMemory(() => setUnkept(FULL)).then((memory) => {
+      if (gone) return
+      if (!memory) setUnkept(FORGETS)
+      setSession((mine = new Session(memory)))
+    })
+    addEventListener('pagehide', keep)
+    document.addEventListener('visibilitychange', keep)
+    return () => {
+      gone = true
+      removeEventListener('pagehide', keep)
+      document.removeEventListener('visibilitychange', keep)
+      mine?.dispose()
+    }
   }, [])
-  return session && <Workbench session={session} />
+  return session && <Workbench session={session} unkept={unkept} />
 }
 
-function Workbench({ session }: { session: Session }) {
+function Workbench({ session, unkept }: { session: Session; unkept: string | null }) {
   const state = useSyncExternalStore(session.subscribe, session.get)
-  const [picked, setPicked] = useState<string | null>(null)
-  const [tab, setTab] = useState('firmware')
+  const build = useBuild(session, state)
+  const { picked, pick: setPicked, wire, pickWire } = build
+  const [scene, setScene] = useState<StageScene | null>(null)
+  /** A pin whose voltage is on the graph. It stays there whatever else is chosen. */
+  const [probed, setProbed] = useState<string | null>(null)
+  const [tab, setTab] = useState(() => (session.get().example.id.startsWith('my-') ? 'build' : 'firmware'))
   /** A panel loads when first opened, then stays, so its work isn't lost by looking elsewhere. */
   const [opened, setOpened] = useState<string[]>([])
   /** Panels that draw over the bench while they're open. */
   const [wide, setWide] = useState<string[]>([])
   const [space, setSpace] = useState<HTMLElement | null>(null)
   const covered = wide.includes(tab)
-  const pick = useCallback((instance: string | null) => setPicked(instance), [])
-  const board = state.robot.parts[state.example.board]
+  const [goTo, setGoTo] = useState<{ line: number; column: number } | null>(null)
+  const building = tab === 'build'
+  const board = boardOf(state.robot, state.library)
+  const tapWire = useCallback((wire: Wire) => {
+    pickWire(wire)
+    setProbed(wire.from)
+  }, [pickWire])
+  const graphed = probed && state.robot.wires.some((w) => w.from === probed || w.to === probed) ? probed : null
+  const show = (id: string) => {
+    setTab(id)
+    setOpened((ids) => (ids.includes(id) ? ids : [...ids, id]))
+  }
+  const go = (what: () => void) => {
+    setPicked(null)
+    what()
+  }
   const wants = useMemo(() => Object.fromEntries(TABS.map(({ id }) => [id, (wanted: boolean) => setWide((ids) => (ids.includes(id) === wanted ? ids : wanted ? [...ids, id] : ids.filter((i) => i !== id)))])), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Keys belong to whatever covers the bench.
-      if (covered) return
-      if (e.target instanceof Element && e.target.closest('input, select, textarea, button, a, [contenteditable]')) return
+      if (covered || !(e.target instanceof Element)) return
+      const typing = e.target.closest('input, select, textarea, [contenteditable]')
+      if ((e.ctrlKey || e.metaKey) && !typing && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+        e.preventDefault()
+        if (e.code === 'KeyY' || e.shiftKey) session.redo()
+        else session.undo()
+        return
+      }
+      if (e.code === 'Escape' && build.from) {
+        build.pin(null)
+        return
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (building && (e.code === 'Delete' || e.code === 'Backspace')) {
+        if (wire) build.cut(wire)
+        else if (picked) build.remove(picked)
+        return
+      }
+      if (e.code === 'Escape' && !e.target.closest('dialog, [role="menu"]')) {
+        setPicked(null)
+        return
+      }
+      if (e.target.closest('button, a, summary')) return
       if (e.code === 'Space') {
         e.preventDefault()
         session.toggle()
-      } else if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) session.restart()
-      else if (e.code === 'Escape') setPicked(null)
+      } else if (e.code === 'KeyR') session.restart()
+      else if (building && e.code === 'Home') scene?.seeAll()
+      else if (building && e.code === 'KeyT' && picked) {
+        const m = state.robot.mounts.find((m) => instanceOf(m.port) === picked)
+        if (m) build.move(picked, { port: m.port.slice(picked.length + 1), to: m.to, offset: m.offset, turn: (m.turn + (e.shiftKey ? 345 : 90)) % 360 })
+      }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [session, covered])
+  }, [session, covered, building, build, picked, wire, setPicked, scene, state.robot])
 
   return (
     <div className="app">
       <main className="left" data-covered={covered || undefined}>
         {covered && <div className="space" ref={setSpace}><h1>RoboRig</h1></div>}
         <div className="stage">
-          <Stage session={session} picked={picked} onPick={pick} />
-          <div className="masthead">
+          <Stage session={session} picked={picked} wire={wire} building={building ? build.building : null} onPick={setPicked} onPickWire={tapWire} onScene={setScene} />
+          <div className="masthead" data-close={building || undefined}>
             <h1>RoboRig</h1>
             <nav aria-label="Examples">
               {EXAMPLES.map((e) => (
-                <button key={e.id} type="button" aria-current={e.id === state.example.id ? 'page' : undefined} onClick={() => (setPicked(null), session.choose(e.id))}>{e.name}</button>
+                <button key={e.id} type="button" aria-current={e.id === state.example.id ? 'page' : undefined} onClick={() => go(() => session.choose(e.id))}>{e.name}</button>
               ))}
             </nav>
-            {session.changed && <Sure className="over" label="Start over" ask="Lose your changes?" about={`Put ${state.example.name} back how it came`} onSure={() => (setPicked(null), session.startOver())} />}
+            <MyRobots session={session} state={state} onOpen={(id) => go(() => session.choose(id))} onNew={() => {
+              go(() => session.newRobot())
+              show('build')
+            }} />
+            {session.changed && <Sure className="over" label="Start over" ask="Lose your changes?" about={`Put ${state.robot.name} back how it came`} onSure={() => go(() => session.startOver())} />}
           </div>
-          <Goals state={state} />
-          {picked && state.robot.parts[picked] && <PartCard robot={state.robot} library={state.library} instance={picked} onSwap={(part) => session.swap(picked, part)} onClose={() => setPicked(null)} />}
-          <Events state={state} />
+          {!building && <Goals state={state} />}
+          {building && <div className="build-help"><button type="button" onClick={() => scene?.seeAll()} title="Home">See it all</button></div>}
+          {building && isEmpty(state.robot) && <p className="bench-hint">Drag a part here to start</p>}
+          {picked && !building && <PartCard robot={state.robot} library={state.library} instance={picked} onSwap={(part) => session.swap(picked, part)} onClose={() => setPicked(null)} />}
+          {state.asking ? <Asking session={session} state={state} onLook={(pin) => {
+            session.dontRun()
+            show('build')
+            setPicked(instanceOf(pin))
+            // Once the view has come in close to build.
+            requestAnimationFrame(() => requestAnimationFrame(() => scene?.lookAt(pin)))
+          }} /> : <Events state={state} />}
         </div>
         <Transport session={session} state={state} />
-        <Scope session={session} state={state} />
+        <Scope session={session} state={state} wire={graphed} onStop={() => setProbed(null)} />
       </main>
       <div className="right">
-        {TABS.length > 0 && (
-          <nav className="tabs" aria-label="Panels">
-            {[{ id: 'firmware', title: 'Firmware' }, ...TABS].map((t) => <button key={t.id} type="button" aria-pressed={t.id === tab} onClick={() => (setTab(t.id), setOpened((ids) => (ids.includes(t.id) ? ids : [...ids, t.id])))}>{t.title}</button>)}
-          </nav>
-        )}
+        <nav className="tabs" aria-label="Panels">
+          {[{ id: 'build', title: 'Build' }, { id: 'firmware', title: 'Firmware' }, ...TABS].map((t) => <button key={t.id} type="button" aria-pressed={t.id === tab} onClick={() => show(t.id)}>{t.title}</button>)}
+        </nav>
+        {building && <BuildPanel session={session} state={state} build={build} scene={scene} unkept={unkept} />}
         {TABS.map(({ id, title, Body }) => opened.includes(id) && (
           <section key={id} className="panel" aria-label={title} hidden={id !== tab}>
             <Boundary onBroken={() => wants[id]!(false)}><Suspense fallback={<p className="panel-empty">Loading…</p>}><Body bench={session} open={id === tab} space={id === tab ? space : null} onSpace={wants[id]!} /></Suspense></Boundary>
@@ -88,15 +164,15 @@ function Workbench({ session }: { session: Session }) {
         <section className="firmware" aria-label="Firmware" hidden={tab !== 'firmware'}>
           <header className="code-head">
             <div>
-              <h2>{state.robot.firmware[state.example.board]}</h2>
-              <p>runs on the {board?.label ?? 'Arduino Uno'}</p>
+              <h2>{(board && state.robot.firmware[board]) ?? 'Sketch'}</h2>
+              <p>{board ? `runs on the ${state.robot.parts[board]!.label ?? state.library.get(state.robot.parts[board]!.part)!.name}` : 'There’s no board on this robot to run it yet'}</p>
             </div>
-            <button type="button" className={state.sketch !== state.uploaded ? 'primary' : ''} disabled={state.build.state === 'building'} onClick={() => void session.upload()} title="Compile, put it on the chip and run (Ctrl+Enter)">
+            <button type="button" className={state.sketch !== state.uploaded ? 'primary' : ''} disabled={state.build.state === 'building' || !board} onClick={() => void session.upload()} title="Compile, put it on the chip and run (Ctrl+Enter)">
               {state.build.state === 'building' ? 'Compiling…' : 'Upload'}
             </button>
           </header>
-          <Editor text={state.sketch} diagnostics={state.build.state === 'failed' ? state.build.diagnostics : NONE} onChange={(text) => session.edit(text)} onUpload={() => void session.upload()} />
-          <BuildLine state={state} />
+          <Editor goTo={goTo} text={state.sketch} diagnostics={state.build.state === 'failed' ? state.build.diagnostics : NONE} onChange={(text) => session.edit(text)} onUpload={() => void session.upload()} />
+          <BuildLine state={state} onLine={(line, column) => setGoTo({ line, column })} />
           <Serial session={session} text={state.serial} />
         </section>
       </div>
@@ -108,6 +184,8 @@ const NONE: never[] = []
 
 function Goals({ state }: { state: State }) {
   const { goal, task } = state
+  // Nothing to pass, so nothing to say.
+  if (!task.goals.length && !task.objects.length) return null
   const swapped = standIns(task).map(([was, is]) => `the ${is.replaceAll('-', ' ')} instead of the ${was.replaceAll('-', ' ')}`)
   const verdict = goal?.outcome === 'passed' ? 'Done' : goal?.outcome === 'failed' ? 'Failed' : null
   return (
@@ -124,6 +202,65 @@ function Goals({ state }: { state: State }) {
           <strong>{verdict}</strong> at {goal.time.toFixed(2)} s{goal.outcome === 'failed' && `: ${goal.reason.split(':')[0]!.toLowerCase()}`}
         </p>
       )}
+    </section>
+  )
+}
+
+/** The person's own robots, to open or throw away, and the way to start another. */
+function MyRobots({ session, state, onOpen, onNew }: { session: Session; state: State; onOpen: (id: string) => void; onNew: () => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const { mine, example } = state
+  useEffect(() => {
+    if (!open) return
+    const away = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false)
+    addEventListener('pointerdown', away)
+    addEventListener('focusin', away)
+    return () => {
+      removeEventListener('pointerdown', away)
+      removeEventListener('focusin', away)
+    }
+  }, [open])
+  const here = mine.find((m) => m.id === example.id)
+  return (
+    <div className="mine" ref={box} onKeyDown={(e) => {
+      if (e.key !== 'Escape' || !open) return
+      e.stopPropagation()
+      setOpen(false)
+      box.current!.querySelector('button')!.focus()
+    }}>
+      {mine.length > 0 && <button type="button" aria-expanded={open} aria-current={here ? 'page' : undefined} onClick={() => setOpen(!open)}><span>{here?.name || 'My robots'}</span> ▾</button>}
+      <button type="button" onClick={() => (setOpen(false), onNew())}>New robot</button>
+      {open && mine.length > 0 && (
+        <ul className="card" aria-label="My robots">
+          {mine.map((m) => (
+            <li key={m.id}>
+              <button type="button" aria-current={m.id === example.id ? 'page' : undefined} onClick={() => (setOpen(false), onOpen(m.id))}>{m.name || 'No name'}</button>
+              <Sure className="over" label="Throw away" ask="For good?" about={`Throw away ${m.name || 'the robot with no name'}`} onSure={() => session.forget(m.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Before switching on something that would damage a real robot. */
+function Asking({ session, state, onLook }: { session: Session; state: State; onLook: (pin: string) => void }) {
+  const faults = state.asking!
+  return (
+    <section className="card asking" role="alertdialog" aria-labelledby="asking-title" onKeyDown={(e) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      session.dontRun()
+    }}>
+      <h2 id="asking-title">On a real robot, this would do damage</h2>
+      <ul>{faults.map((f) => <li key={f.message + f.pins.join()}>{f.message}</li>)}</ul>
+      <div>
+        <button type="button" className="primary" autoFocus onClick={() => onLook(faults[0]!.pins[0]!)}>Show me where</button>
+        <button type="button" onClick={() => session.runAnyway()}>Run it anyway</button>
+        <button type="button" onClick={() => session.dontRun()}>Not now</button>
+      </div>
     </section>
   )
 }
@@ -154,12 +291,20 @@ function Events({ state }: { state: State }) {
 }
 
 function Transport({ session, state }: { session: Session; state: State }) {
-  const { playing, phase, goal, speed, rate, seed, time } = state
+  const { playing, goal, speed, rate, seed, time } = state
+  // An edit loads in a blink, and saying so each time would only flicker.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (state.phase !== 'loading') return setSlow(false)
+    const id = setTimeout(() => setSlow(true), 250)
+    return () => clearTimeout(id)
+  }, [state.phase])
+  const phase = state.phase === 'loading' && !slow ? 'ready' : state.phase
   const over = goal !== null && goal.outcome !== 'running'
   const behind = playing && speed !== null && speed < rate * 0.93
   return (
     <div className="transport" role="group" aria-label="Run controls">
-      <button type="button" className="primary run" disabled={phase !== 'ready'} onClick={() => session.toggle()} title="Space">
+      <button type="button" className="primary run" disabled={phase !== 'ready'} onClick={() => session.toggle()} title={phase === 'empty' ? 'There’s nothing on the bench yet' : 'Space'}>
         {phase === 'loading' ? 'Loading…' : playing ? 'Pause' : over ? 'Run again' : 'Run'}
       </button>
       <button type="button" disabled={phase === 'loading'} onClick={() => session.restart()} title="R">Back to start</button>
@@ -178,11 +323,20 @@ function Transport({ session, state }: { session: Session; state: State }) {
   )
 }
 
-function BuildLine({ state }: { state: State }) {
+function BuildLine({ state, onLine }: { state: State; onLine: (line: number, column: number) => void }) {
   const { build } = state
   const edited = state.sketch !== state.uploaded
-  if (build.state === 'failed') return <p className="build failed" role="alert">{build.message}{build.diagnostics.filter((d) => d.line === null).map((d) => <span key={d.message}> {d.message}</span>)}</p>
+  if (build.state === 'failed') {
+    return (
+      <div className="build failed" role="alert">
+        <p>{build.message}</p>
+        {build.diagnostics.slice(0, 20).map((d, i) => (d.line === null ? <p key={i}>{d.message}</p>
+          : <button key={i} type="button" onClick={() => onLine(d.line!, d.column ?? 1)}><b>Line {d.line}</b> {d.message}</button>))}
+      </div>
+    )
+  }
   if (build.state === 'building') return <p className="build">Compiling with avr-gcc…</p>
+  if (!state.uploaded) return <p className="build">{isEmpty(state.robot) ? 'Build a robot first, then write what it does here.' : 'Nothing on the chip yet. Upload to put this on it.'}</p>
   if (edited) return <p className="build">Edited. Upload to put it on the chip.</p>
   if (build.state === 'built') return <p className="build">On the chip: {build.flashBytes.toLocaleString('en')} of 32,256 bytes of flash, {build.ramBytes.toLocaleString('en')} of 2,048 of memory.</p>
   return <p className="build">On the chip, compiled with avr-gcc.</p>

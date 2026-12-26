@@ -55,7 +55,7 @@ type Step = Pick<State, 'example' | 'robot' | 'task' | 'custom'>
 /** What a person can change about a robot, ours or theirs, with how they got there. */
 type Changes = Step & Pick<State, 'sketch' | 'uploaded' | 'build' | 'seed'> & { hex: string; history: History<Step> }
 
-export interface Loaded { robot: RobotFile; library: PartLibrary; task: TaskFile; bodies: string[]; poses: Float32Array }
+export interface Loaded { /** Which robot it is, ours or theirs. */ id: string; robot: RobotFile; library: PartLibrary; task: TaskFile; bodies: string[]; poses: Float32Array }
 
 const SERIAL_KEEP = 20_000
 /** How often numbers on the page change. The 3D view and graphs update every frame regardless. */
@@ -180,7 +180,7 @@ export class Session implements BenchApi {
       const assembly = assemble(robot, library)
       const poses = isEmpty(robot) ? [] : [...startPoses(assembly, task.start).values()]
       this.loaded = {
-        robot, library, task, bodies: [...assembly.bodies.map((b) => b.name), ...task.objects.map((o) => o.id)],
+        id: this.state.example.id, robot, library, task, bodies: [...assembly.bodies.map((b) => b.name), ...task.objects.map((o) => o.id)],
         poses: Float32Array.from([...poses, ...task.objects].flatMap(({ pos, quat }) => [...pos, ...quat])),
       }
     } catch {
@@ -202,7 +202,7 @@ export class Session implements BenchApi {
     if (m.type === 'ready') {
       const { robot, library } = this.state
       const same = this.drawn === m.run && this.loaded?.bodies.join() === m.bodies.join()
-      this.loaded = { robot, library, task: m.task, bodies: m.bodies, poses: m.poses }
+      this.loaded = { id: this.state.example.id, robot, library, task: m.task, bodies: m.bodies, poses: m.poses }
       this.set({ phase: 'ready', traces: new Traces(m.probes, m.wires) })
       if (same) this.onPoses?.(m.poses, this.state.traces)
       else this.onLoaded?.(this.loaded)
@@ -495,6 +495,7 @@ export class Session implements BenchApi {
   }
 
   dispose(): void {
+    if (this.saving) this.keepNow()
     this.worker.terminate()
   }
 }

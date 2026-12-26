@@ -26,7 +26,7 @@ const look = EditorView.theme({
   '.cm-content': { paddingBlock: '10px' },
 })
 
-export function Editor({ text, diagnostics, onChange, onUpload }: { text: string; diagnostics: Diagnostic[]; onChange: (text: string) => void; onUpload: () => void }) {
+export function Editor({ text, diagnostics, goTo, onChange, onUpload }: { text: string; diagnostics: Diagnostic[]; /** Moves to a place in the sketch each time it's given a new one. */ goTo: { line: number; column: number } | null; onChange: (text: string) => void; onUpload: () => void }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const latest = useRef({ onChange, onUpload })
@@ -71,6 +71,15 @@ export function Editor({ text, diagnostics, onChange, onUpload }: { text: string
     v.dispatch(setDiagnostics(v.state, marks))
     if (marks[0]) v.dispatch({ effects: EditorView.scrollIntoView(marks[0].from, { y: 'center' }) })
   }, [diagnostics])
+
+  useEffect(() => {
+    const v = view.current!
+    if (!goTo) return
+    const line = v.state.doc.line(Math.min(goTo.line, v.state.doc.lines))
+    const at = Math.min(line.to, line.from + goTo.column - 1)
+    v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) })
+    v.focus()
+  }, [goTo])
 
   return <div className="editor" ref={host} />
 }
