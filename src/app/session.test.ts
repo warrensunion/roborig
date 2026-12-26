@@ -558,6 +558,25 @@ describe('keeping work', () => {
     s.startOver()
     expect(s.get()).toMatchObject({ spec, robot: uno })
   })
+  it('runs the new program if someone pressed Run while it was compiling', async () => {
+    let answer = (_: Response) => {}
+    vi.stubGlobal('fetch', () => new Promise<Response>((yes) => (answer = yes)))
+    const done = () => new Response(JSON.stringify({ ok: true, hex: blink, flashBytes: 10, ramBytes: 1 }), { headers: { 'content-type': 'application/json' } })
+    const { robot, task } = EXAMPLES[0]!
+    for (const pressed of [false, true]) {
+      const s = new Session()
+      const opening = s.openProject({ robot, task, parts: [], sketch: '// theirs' })
+      const { run } = FakeWorker.last.load
+      FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+      if (pressed) {
+        s.toggle()
+        FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 0.1, playing: true, speed: 1, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: { outcome: 'running', time: 0.1, reason: '', goals: [] } } })
+      }
+      answer(done())
+      await opening
+      expect(FakeWorker.last.load.play, `pressed: ${pressed}`).toBe(pressed)
+    }
+  })
   it('forgets a robot nothing was put on, once something else is opened', () => {
     const { open, robots } = storage()
     const s = open()

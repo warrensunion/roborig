@@ -562,7 +562,7 @@ export class Session implements BenchApi {
     else {
       this.hex = hex
       this.set({ build, uploaded: sketch })
-      this.load(run && this.mayRun())
+      this.load((run || this.state.playing) && this.mayRun())
     }
     return build
   }
