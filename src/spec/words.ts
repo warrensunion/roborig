@@ -34,6 +34,8 @@ export function apart(a: string, b: string): number {
   return row[b.length]!
 }
 
+/** "the driver", but "my frame". */
+export const the = (ref: string) => (/^(my|the|our)\b/i.test(ref) ? ref : `the ${ref}`)
 /** "uno-r3 board" as "Uno-r3 board". */
 export const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1)
 export const listOf = (items: readonly string[], most = 4) => new Intl.ListFormat('en').format(items.length > most ? [...items.slice(0, most - 1), `${items.length - most + 1} more`] : items)

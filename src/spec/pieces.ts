@@ -75,6 +75,13 @@ function boxOf(part: PartFile): Box {
   return { mid: low.map((v, i) => (v + high[i]!) / 2) as Vec3, size: low.map((v, i) => high[i]! - v) as Vec3 }
 }
 
+const boxes = new WeakMap<PartFile, Box>()
+const boxFor = (p: PartFile): Box => {
+  const box = boxes.get(p) ?? boxOf(p)
+  boxes.set(p, box)
+  return box
+}
+
 /** A plain box where a part of the person's own will go, so things can be put on it before it's made. */
 function standIn(id: string, { size }: Box): PartFile {
   return withFaces(PartFile.parse({
@@ -84,7 +91,7 @@ function standIn(id: string, { size }: Box): PartFile {
   }))
 }
 
-interface Put { ref: string; on: string; port: string; offset: [number, number]; turn: number; /** Metres from where the file has it. */ off: number; /** Whether another turn fits as well. */ either: boolean }
+interface Put { ref: string; on: string; port: string; offset: [number, number]; turn: number; /** Metres from where the file has it. */ off: number; /** Whether another turn fits as well. */ either: boolean; /** Whether it faces another way in the file. */ askew: boolean }
 export interface Fit { stand: Stand; root: string | null; puts: Put[]; cost: number }
 
 /** Further than this from anywhere it could go, a piece isn't on anything. */
@@ -112,8 +119,11 @@ function fitOne(things: readonly Known[], root: Known, stand: Stand, library: Pa
     const tries = [...left].flatMap((t) => {
       const want = target(t)
       const { size } = seen.get(t)!
+      const [mine, theirs] = [t.own.size, size].map((s) => [...s].sort((a, b) => a - b))
+      /** How far out the sizes are whichever way it faces, because no two models of a part are quite the same. */
+      const least = mine!.reduce((sum, v, i) => sum + Math.abs(v - theirs![i]!), 0)
       let [first, second]: [Try | null, number] = [null, Infinity]
-      interface Try { t: Known; to: string; port: string; offset: [number, number]; turn: number; off: number; cost: number }
+      interface Try { t: Known; to: string; port: string; offset: [number, number]; turn: number; off: number; cost: number; askew: boolean }
       for (const seat of seatsFor(robot, library, t.part, null)) {
         const holder = byId.get(instanceOf(seat.to))!
         const place = placeOf(poses, instanceOf(seat.to), holder.part.ports.find((p) => p.id === portOf(seat.to))!)
@@ -129,12 +139,14 @@ function fitOne(things: readonly Known[], root: Known, stand: Stand, library: Pa
           const off = Math.hypot(back[0] - offset[0], back[1] - offset[1], back[2])
           // The right way up wins when a box can't tell.
           const lean = 0.001 * (1 - rotate(pose.quat, [0, 0, 1])[2]) + 0.0005 * (1 - rotate(pose.quat, [1, 0, 0])[0])
-          const c = off + misfit / 2 + lean
+          // A sensor a little out of place still works, and one facing the ceiling doesn't.
+          const askew = misfit - least
+          const c = off + misfit / 2 + askew + lean
           if (off > TOO_FAR || misfit > 0.6 * (size[0] + size[1] + size[2])) continue
           if (!first || c < first.cost) {
             if (first && open && first.to === seat.to) second = first.cost
             else second = Infinity
-            first = { t, to: seat.to, port: seat.port, offset, turn, off, cost: c }
+            first = { t, to: seat.to, port: seat.port, offset, turn, off, cost: c, askew: askew > 0.004 }
           } else if (first.to === seat.to) second = Math.min(second, c)
         }
       }
@@ -150,7 +162,7 @@ function fitOne(things: readonly Known[], root: Known, stand: Stand, library: Pa
       used.add(t.to)
       const id = ids.get(t.t)!
       robot = { ...robot, parts: { ...robot.parts, [id]: { part: t.t.part.id } }, mounts: [...robot.mounts, { port: `${id}.${t.port}`, to: t.to, offset: t.offset, turn: t.turn }] }
-      puts.push({ ref: t.t.ref, on: byId.get(instanceOf(t.to))!.ref, port: portOf(t.to), offset: t.offset.map((v) => +(Math.round(v * 1e4) / 1e4).toFixed(4) + 0) as [number, number], turn: t.turn, off: t.off, either: t.either })
+      puts.push({ ref: t.t.ref, on: byId.get(instanceOf(t.to))!.ref, port: portOf(t.to), offset: t.offset.map((v) => +(Math.round(v * 1e4) / 1e4).toFixed(4) + 0) as [number, number], turn: t.turn, off: t.off, either: t.either, askew: t.askew })
       cost += t.cost
       left.delete(t.t)
     }
@@ -164,8 +176,6 @@ export function fitAll(items: readonly Item[], partFor: (item: Item) => PartFile
   if (!items.length) return { fit: null, rivals: [] }
   const extra = new Map(library)
   // Sizes change with the way it faces, and a stand-in has to turn with it.
-  const boxes = new Map<PartFile, Box>()
-  const boxFor = (p: PartFile) => boxes.get(p) ?? (boxes.set(p, boxOf(p)), boxes.get(p)!)
   let best: Fit | null = null
   const all: Fit[] = []
   for (const stand of stands) {
@@ -243,8 +253,16 @@ export function draftOfPieces(name: string, pieces: readonly Piece[], library: P
   const { fit, rivals } = last?.key === key ? last.found : fitAll(kept, partFor, library, stands)
   lastFit.set(pieces, { key, found: { fit, rivals } })
   const sizeOf = (p: Piece) => p.min.map((v, i) => mm(p.max[i]! - v)).join(' × ')
+  /** The same name can be on a bigger wheel. */
+  const wrongSize = (i: Item): string | null => {
+    const part = answered(i) === null ? partFor(i) : null
+    if (!part) return null
+    const [theirs, ours] = [i.piece.min.map((v, n) => i.piece.max[n]! - v), boxFor(part).size].map((s) => [...s].sort((a, b) => b - a)) as [number[], number[]]
+    const differs = theirs.some((v, n) => Math.abs(v - ours[n]!) > Math.max(0.003, 0.15 * Math.max(v, ours[n]!)))
+    return differs ? `It’s ${theirs.map(mm).join(' × ')} mm in the CAD file, and ours is ${ours.map(mm).join(' × ')} mm.` : null
+  }
   const { nameFor, named } = renamed(items, partFor, listed, fit?.stand ?? null)
-  const rows: NewRow[] = items.filter((i) => !named.has(i)).map((i) => ({ kind: 'part', at: 'the CAD file', text: `${i.piece.name}  ${sizeOf(i.piece)} mm`, ref: i.ref, says: i.says, count: null, piece: i.piece.id }))
+  const rows: NewRow[] = items.filter((i) => !named.has(i)).map((i) => ({ kind: 'part', at: 'the CAD file', text: `${i.piece.name}  ${sizeOf(i.piece)} mm`, ref: i.ref, says: i.says, count: null, piece: i.piece.id, doubt: wrongSize(i) }))
   if (fit) {
     const { up, front } = fit.stand
     const choices = (all: readonly Axis[], what: string) => all.map((a) => ({ value: a, label: `${capital(DIRECTION[a])} is ${what}` }))
@@ -264,14 +282,15 @@ export function draftOfPieces(name: string, pieces: readonly Piece[], library: P
       }
       const put = fit.puts.find((p) => p.ref === i.ref)
       if (!put) continue
-      const doubts = [
+      const doubt = [
+        (named.has(i) && wrongSize(i)) || '',
+        put.askew ? 'It faces another way in the CAD file, and nothing here holds it like that.' : '',
         put.off > 0.003 ? `It’s ${mm(put.off).replace(/\..*/, '')} mm from where the CAD file has it.` : '',
-        put.either ? 'It fits as well turned round, and the file doesn’t say which.' : '',
-      ].filter(Boolean)
+      ].filter(Boolean).join(' ') || null
       const slid = put.offset[0] || put.offset[1] ? `, along ${mm(put.offset[0])} mm, across ${mm(put.offset[1])} mm` : ''
       const on = nameFor(put.on)
       const says = `${on}, ${put.port.replace(/([A-Z])/g, ' $1').toLowerCase()}${slid}${put.turn ? `, turned ${put.turn}` : ''}`
-      rows.push({ kind: 'place', at: 'the CAD file', text: `${ref}  ${says}`, ref, says, exact: { on, port: put.port, offset: put.offset, turn: put.turn, doubt: doubts.join(' ') || null } })
+      rows.push({ kind: 'place', at: 'the CAD file', text: `${ref}  ${says}`, ref, says, exact: { on, port: put.port, offset: put.offset, turn: put.turn, doubt, either: put.either } })
     }
   }
   if (fasteners.length) rows.push({ kind: 'lost', at: 'the CAD file', text: `${fasteners.length} screws and other fixings`, why: 'Parts here are already held where they’re put, so these were left out. Their weight isn’t counted.' })

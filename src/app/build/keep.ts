@@ -1,9 +1,12 @@
 // Keeps the person's robots and parts in this browser, so closing the page loses nothing.
 import { z } from 'zod'
 import { PartFile, RobotFile, TaskFile } from '../../core/format.ts'
+import { SpecFile } from '../../spec/spec.ts'
 
-const Example = z.object({ id: z.string(), name: z.string(), robot: RobotFile, task: TaskFile, board: z.string(), sketch: z.string(), hex: z.string() })
-const Kept = z.object({
+/** One this version can't read is dropped, and the robot stays. */
+const spec = SpecFile.optional().catch(undefined)
+const Example = z.object({ id: z.string(), name: z.string(), robot: RobotFile, task: TaskFile, board: z.string(), sketch: z.string(), hex: z.string(), spec })
+export const Kept = z.object({
   id: z.string(),
   /** When it was last worked on, in milliseconds. */
   at: z.number(),
@@ -13,6 +16,7 @@ const Kept = z.object({
   sketch: z.string(), uploaded: z.string(), hex: z.string(), seed: z.number(),
   /** Null if the program on the chip is the one it came with. */
   built: z.object({ flashBytes: z.number(), ramBytes: z.number() }).nullable(),
+  spec,
 })
 export type Kept = z.infer<typeof Kept>
 

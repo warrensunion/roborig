@@ -17,12 +17,22 @@ export interface Match {
 }
 
 const namesOf = (p: PartFile) => (Object.hasOwn(NAMES, p.id) ? NAMES[p.id]! : { same: [], loose: [] })
-const sameNames = (p: PartFile) => [p.name, p.id, ...namesOf(p).same].map(tokens)
+/** Worked out once for each part, because a long spec asks thousands of times. */
+function once<T>(work: (p: PartFile) => T): (p: PartFile) => T {
+  const done = new WeakMap<PartFile, { is: T }>()
+  return (p) => {
+    const was = done.get(p) ?? { is: work(p) }
+    done.set(p, was)
+    return was.is
+  }
+}
+const sameNames = once((p) => [p.name, p.id, ...namesOf(p).same].map(tokens))
 const hasDigit = (t: string) => /\d/.test(t)
 /** A summary may name another part to compare, so its numbers don't count. */
-const known = (p: PartFile) => new Set([p.name, p.id, p.category, ...namesOf(p).same, ...namesOf(p).loose].flatMap(tokens).concat(tokens(p.summary).filter((t) => !hasDigit(t))))
+const known = once((p) => new Set([p.name, p.id, p.category, ...namesOf(p).same, ...namesOf(p).loose].flatMap(tokens).concat(tokens(p.summary).filter((t) => !hasDigit(t)))))
+const everyName = once((p) => new Set([...sameNames(p), ...namesOf(p).loose.map(tokens)].map((n) => single(n).join(''))))
 /** Whether these words are a name for this part, and nothing more. */
-export const isNameOf = (words: readonly string[], part: PartFile): boolean => [...sameNames(part), ...namesOf(part).loose.map(tokens)].some((n) => single(n).join('') === single(words).join(''))
+export const isNameOf = (words: readonly string[], part: PartFile): boolean => everyName(part).has(single(words).join(''))
 const quoted = (words: readonly string[]) => `“${words.join(' ')}”`
 
 /** Words that aren't about this part, once its longest name is taken out. Null if none of these names is there. */

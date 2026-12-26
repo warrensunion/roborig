@@ -90,7 +90,7 @@ export function readLayout(text: string): Draft {
     }
     if (section === 'part') {
       const [ref, says] = pair(line) ?? ['', line]
-      rows.push({ kind: 'part', at, text: raw.trim(), ref, says, count: null, piece: null })
+      rows.push({ kind: 'part', at, text: raw.trim(), ref, says, count: null, piece: null, doubt: null })
     } else if (section === 'place') {
       const [ref, says] = pair(line) ?? /^(.+?)\s+((?:on|under|at|in|to)\s.+)$/i.exec(line)?.slice(1) as [string, string] | undefined ?? ['', line]
       rows.push(ref ? { kind: 'place', at, text: raw.trim(), ref, says, exact: null } : { kind: 'lost', at, text: raw.trim(), why: null })
@@ -99,7 +99,8 @@ export function readLayout(text: string): Draft {
     else if (section === 'sketch') (sketch ??= []).push(raw)
     else if (section !== 'notes') {
       const named = /^(?:name|robot)\s*:\s*(.+)$/i.exec(line)
-      if (named) name = named[1]!
+      const titled = name === null && !section && !rows.length && line.length <= 60 && !pair(line) && !lines[i + 1]?.trim()
+      if (named || titled) name = named?.[1] ?? line
       else rows.push({ kind: 'lost', at, text: raw.trim(), why: null })
     }
   }

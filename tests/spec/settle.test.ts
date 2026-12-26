@@ -4,7 +4,7 @@ import { assemble } from '../../src/core/assembly.ts'
 import { TaskFile } from '../../src/core/format.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { readLayout } from '../../src/spec/layout.ts'
-import { settle, type Answers } from '../../src/spec/settle.ts'
+import { sayGap, settle, type Answers } from '../../src/spec/settle.ts'
 import { ORIGINAL, shape, WALL_STOPPER } from './words.ts'
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
@@ -54,8 +54,8 @@ describe('what it won’t guess', () => {
   })
   it('names the pins the spec forgot to wire', () => {
     const plan = read(WALL_STOPPER.replace('uno 11          sensor ECHO\n', ''))
-    expect(plan.gaps.join(' ')).toMatch(/HC-SR04|Sensor/)
-    expect(plan.gaps.join(' ')).toContain('ECHO')
+    expect(plan.gaps.map(sayGap).join(' ')).toMatch(/HC-SR04|Sensor/)
+    expect(plan.gaps.map(sayGap).join(' ')).toContain('ECHO')
     expect(read(WALL_STOPPER).gaps).toEqual([])
   })
   it.each([['TT gear motor, 1:120', '1:120'], ['65 mm wheel', '65'], ['Arduino Uno R4', 'r4'], ['Arduino Nano', 'nano']])('asks about %s, which is nearly one of ours', (words, odd) => {
@@ -186,5 +186,24 @@ describe('wires that leave out whose pin it is', () => {
   it('ask when it could be anyone’s', () => {
     expect(wires('sensor VCC -> VCC')).toEqual([['ask', null, null]])
     expect(wires('sensor GND -> GND')).toEqual([['check', 'sensor.GND', 'uno.GND']])
+  })
+})
+
+describe('a line that says it’s done', () => {
+  it('has something on the robot to show for it', () => {
+    const specs: [string, Answers][] = [
+      [WALL_STOPPER, {}], [WALL_STOPPER.replace('TB6612FNG', 'TB6621FNG'), {}], [WALL_STOPPER.replace('TB6612FNG', 'TB6621FNG'), { 'part driver': '' }],
+      [WALL_STOPPER.replace('Two-wheel chassis plate', 'My own plate'), {}], [WALL_STOPPER.replace('Two-wheel chassis plate', 'My own plate'), { 'part chassis': '' }],
+      [WALL_STOPPER.replace('Arduino Uno R3', 'ESP32'), {}], [WALL_STOPPER.replace(/## Parts[\s\S]*## Where/, '## Where'), {}],
+      [WALL_STOPPER.replace(/left motor {3}chassis, motor left\n/, ''), {}],
+    ]
+    for (const [text, answers] of specs) {
+      const { findings, robot } = read(text, answers)
+      for (const f of findings.filter((x) => x.kind !== 'test' && (x.state === 'ok' || x.state === 'check'))) {
+        if (f.kind === 'wire') expect(robot.wires.some((w) => w.from === f.wire?.from && w.to === f.wire.to), f.text).toBe(true)
+        else if (!f.instances.length) expect([f.state, f.note], f.text).toEqual(['check', expect.stringContaining('so this wasn’t used')])
+        else expect( f.instances.every((i) => robot.parts[i]), `${f.text}: ${f.state}`).toBe(true)
+      }
+    }
   })
 })

@@ -11,9 +11,9 @@ import { mountPose, rotate } from '../core/math.ts'
 import type { Draft, Row } from './draft.ts'
 import { isNameOf, matchPart, matchPin } from './match.ts'
 import { isBase, JOINING, offsetOn, readWhere, saysHowFar, wordsFor, type Where } from './where.ts'
-import { capital, find, listOf, tokens, without } from './words.ts'
+import { capital, find, listOf, the, tokens, without } from './words.ts'
 
-export interface Choice { value: string; label: string }
+export interface Choice { value: string; label: string; /** What it's listed under, when there are many. */ group?: string }
 export interface Question { key: string; ask: string; choices: Choice[] }
 /** An answer of '' leaves the thing out. */
 export type Answers = Readonly<Record<string, string>>
@@ -37,14 +37,21 @@ export interface Plan {
   task: TaskFile | null
   sketch: string | null
   findings: Finding[]
-  /** Pins the spec has no wire for, in words. */
-  gaps: string[]
+  /** Pins the spec has no wire for. */
+  gaps: Gap[]
 }
+/** `name` is what the spec calls the part. */
+export interface Gap { instance: string; name: string; pins: string[] }
+export const sayGap = ({ name, pins }: Gap): string => `${name}: ${listOf(pins, 20)}`
 
 interface Thing { ref: string; says: string[]; instance: string; part: PartFile | null; row: Row; left: boolean; found: Finding }
 
 /** Starts an answer that asks for a part to be made from the CAD file, out of what comes after it. */
 export const MAKE = 'make:'
+/** The group of choices most like what the spec says. */
+export const NEAR = 'Closest'
+const AS_DRAWN: Choice = { value: 'as drawn', label: 'As first shown', group: NEAR }
+const ROUND: Choice = { value: 'round', label: 'The other way round', group: NEAR }
 const LEAVE: Choice = { value: '', label: 'Leave it out' }
 const TAKEN = new Set(Object.getOwnPropertyNames(Object.prototype))
 const portName = (port: string) => port.replace(/([A-Z])/g, ' $1').toLowerCase()
@@ -74,6 +81,7 @@ export function settle(draft: Draft, library: PartLibrary, tasks: readonly TaskF
   const byWords = finder(things)
   let robot: RobotFile = { ...emptyRobot(draft.name ?? 'My robot') }
   robot = placeAll(robot, things, byWords, draft, library, answers, foundFor, say)
+  for (const t of things) if (t.part && !Object.hasOwn(robot.parts, t.instance) && (t.found.state === 'ok' || t.found.state === 'check')) say(t.found, 'waits', `This is the ${t.part.name}. It goes on once there’s a place for it.`)
   const { wires, gaps } = wireUp(robot, things, byWords, bySide(robot, things, library), draft, answers, foundFor, say)
   robot = { ...robot, wires }
   for (const r of draft.rows) {
@@ -111,8 +119,8 @@ function partsOf(draft: Draft, library: PartLibrary, answers: Answers, foundFor:
     const chosen = answer ? library.get(answer) ?? null : null
     const others = [...new Set([...match.others, ...(match.part ? [match.part] : [])])]
     const rest = [...library.values()].filter((p) => !others.includes(p))
-    const shapes = row.piece === null ? [] : Object.entries(MATERIALS).map(([m, { label }]) => ({ value: `${MAKE}${m}`, label: `Use its own shape, in ${label.replace(/^(?!PLA)./, (c) => c.toLowerCase())}` }))
-    const question: Question = { key, ask: `Which part is “${name}”?`, choices: [...others.map((p) => ({ value: p.id, label: p.name })), ...shapes, ...rest.map((p) => ({ value: p.id, label: p.name })), LEAVE] }
+    const shapes = row.piece === null ? [] : Object.entries(MATERIALS).map(([m, { label }]) => ({ value: `${MAKE}${m}`, label: `Use its own shape, in ${label.replace(/^(?!PLA)./, (c) => c.toLowerCase())}`, group: 'From the CAD file' }))
+    const question: Question = { key, ask: `Which part is “${name}”?`, choices: [...others.map((p) => ({ value: p.id, label: p.name, group: NEAR })), ...shapes, ...rest.map((p) => ({ value: p.id, label: p.name, group: 'Other parts' })), LEAVE] }
     const left = answer === ''
     if (left) {
       part = null
@@ -120,7 +128,10 @@ function partsOf(draft: Draft, library: PartLibrary, answers: Answers, foundFor:
     } else if (chosen) {
       part = chosen
       say(found, 'ok', chosen === match.part ? null : row.piece !== null && chosen.category === 'custom' ? 'Uses its own shape from the CAD file.' : `You chose the ${chosen.name} for this.`, question)
-    } else say(found, match.state, match.note, match.state === 'ok' ? null : question)
+    } else {
+      say(found, match.state, match.note, match.state === 'ok' ? null : question)
+      if (row.doubt && match.part) say(found, 'check', row.doubt, question)
+    }
     if (part?.category === 'board') {
       if (board) {
         say(found, 'ask', `A robot can only have one board so far, and the ${board} is on it.`, { key, ask: `What should “${name}” be?`, choices: [...rest, ...others].filter((p) => p.category !== 'board').map((p) => ({ value: p.id, label: p.name })).concat(LEAVE) })
@@ -192,7 +203,7 @@ function placeAll(start: RobotFile, things: Thing[], byWords: Finder, draft: Dra
     const which = group.length ? group : [byWords(words)?.thing].filter((t) => t !== undefined)
     if (!which.length) say(foundFor(row), 'check', `Nothing in the parts list is called “${row.ref}”, so this wasn’t used.`)
     for (const t of which) {
-      if (rowsFor.has(t) && !group.length) say(foundFor(row), 'check', `The spec already says where the ${t.ref} goes, so this wasn’t used.`)
+      if (rowsFor.has(t) && !group.length) say(foundFor(row), 'check', `The spec already says where ${the(t.ref)} goes, so this wasn’t used.`)
       else rowsFor.set(t, row)
     }
   }
@@ -211,6 +222,7 @@ function placeAll(start: RobotFile, things: Thing[], byWords: Finder, draft: Dra
   }
 
   const waiting = things.filter((t) => t.part)
+  for (const t of things) if (!t.part && rowsFor.has(t)) say(lineOf(t), t.left ? 'out' : 'waits', t.left ? `${capital(the(t.ref))} was left out.` : `Waits until you say what ${the(t.ref)} is.`)
   // If what holds everything isn't known yet, nothing can go anywhere.
   const unknown = things.some((t) => !t.part && !t.left && isBase(rowsFor.get(t)?.says ?? 'x'))
   const base = unknown ? null : baseOf(waiting, rowsFor, byWords)
@@ -235,11 +247,11 @@ function placeAll(start: RobotFile, things: Thing[], byWords: Finder, draft: Dra
             assemble(robot, library)
           } catch {
             robot = before
-            say(lineOf(t), 'ask', `The ${t.ref} doesn’t go there.`, place.question)
+            say(lineOf(t), 'ask', `${capital(the(t.ref))} doesn’t go there.`, place.question)
             continue
           }
           const through = goesThrough(robot, library, t.instance)
-          if (through.length) say(lineOf(t), 'check', `It goes through the ${listOf(through)}.`, place.question)
+          if (through.length) say(lineOf(t), 'check', `It goes through ${listOf(through.map((i) => the(things.find((x) => x.instance === i)?.ref ?? i)))}.`, place.question)
         }
         say(lineOf(t), place.state, place.note, place.question)
         more = true
@@ -251,7 +263,7 @@ function placeAll(start: RobotFile, things: Thing[], byWords: Finder, draft: Dra
     // Nothing else can go on by itself, so ask about the rest.
     if (!more && !last) more = last = true
   }
-  for (const t of waiting) say(lineOf(t), 'waits', base ? `Waits until there’s something for the ${t.ref} to go on.` : 'Waits for a part that everything else can sit on.')
+  for (const t of waiting) say(lineOf(t), 'waits', base ? `Waits until there’s something for ${the(t.ref)} to go on.` : 'Waits for a part that everything else can sit on.')
   return robot
 }
 
@@ -274,9 +286,9 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   const seats = seatsFor(robot, library, part, null)
   const label = (s: Seat) => `${capital(nameOf(robot, library, instanceOf(s.to)))}, ${portName(portOf(s.to))}`
   const key = `place ${t.ref}`
-  const question: Question = { key, ask: `Where does the ${t.ref} go?`, choices: seats.map((s) => ({ value: s.to, label: label(s) })).concat(LEAVE) }
+  const question: Question = { key, ask: `Where does ${the(t.ref)} go?`, choices: seats.map((s) => ({ value: s.to, label: label(s) })).concat(LEAVE) }
   const answer = Object.hasOwn(answers, key) ? answers[key]! : null
-  if (answer === '') return { state: 'out', exact: true, spot: null, note: `You left the ${t.ref} off.`, question }
+  if (answer === '') return { state: 'out', exact: true, spot: null, note: `You left ${the(t.ref)} off.`, question }
   const chosen = answer ? seats.find((s) => s.to === answer) : undefined
   const { exact } = row ?? { exact: null }
   const where = row ? readWhere(row.says) : null
@@ -284,7 +296,7 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   const holder = on ? { thing: on, rest: [] } : where && byWords(where.words, t)
   if (answer && !chosen && things.some((o) => o.instance === instanceOf(answer) && o.part && !Object.hasOwn(robot.parts, o.instance))) return waits
   if (holder && !chosen) {
-    if (holder.thing.left) return { ...waits, state: seats.length ? 'ask' : 'waits', exact: true, note: `The ${holder.thing.ref} was left out, so this needs another place.`, question }
+    if (holder.thing.left) return { ...waits, state: seats.length ? 'ask' : 'waits', exact: true, note: `${capital(the(holder.thing.ref))} was left out, so this needs another place.`, question }
     if (!Object.hasOwn(robot.parts, holder.thing.instance)) return waits
   }
 
@@ -299,17 +311,23 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
     // Everything else has to be on first, or a place that isn't there yet would never be offered.
     if (!last || !seats.length) return waits
     const [only] = seats
-    if (!where && seats.length === 1 && !only!.room[0] && !only!.room[1]) return { state: 'check', exact: true, spot: best([only!]), note: `The spec doesn’t say where the ${t.ref} goes, and this is the only place it fits.`, question }
-    const note = where ? `Couldn’t tell what “${row!.says}” means.` : `The spec doesn’t say where the ${t.ref} goes.`
+    if (!where && seats.length === 1 && !only!.room[0] && !only!.room[1]) return { state: 'check', exact: true, spot: best([only!]), note: `The spec doesn’t say where ${the(t.ref)} goes, and this is the only place it fits.`, question }
+    const note = where ? `Couldn’t tell what “${row!.says}” means.` : `The spec doesn’t say where ${the(t.ref)} goes.`
     return { state: 'ask', exact: false, spot: null, note, question }
   }
 
   const here = seats.filter((s) => instanceOf(s.to) === holder.thing.instance)
-  if (!here.length) return { ...waits, state: 'ask', exact: true, note: `The ${t.ref} doesn’t fit on the ${holder.thing.ref}, or something is there already.`, question: { ...question, choices: seats.length ? question.choices : [LEAVE] } }
+  if (!here.length) return { ...waits, state: 'ask', exact: true, note: `${capital(the(t.ref))} doesn’t fit on ${the(holder.thing.ref)}, or something is there already.`, question: { ...question, choices: seats.length ? question.choices : [LEAVE] } }
   const measured = exact && here.find((s) => portOf(s.to) === exact.port)
   if (measured) {
     const offset = exact.offset.map((v, i) => Math.max(-measured.room[i]!, Math.min(measured.room[i]!, v))) as [number, number]
-    return { state: exact.doubt ? 'check' : 'ok', exact: true, spot: { port: measured.port, to: measured.to, offset, turn: exact.turn }, note: exact.doubt, question: null }
+    const which = [AS_DRAWN, ROUND].find((w) => w.value === answer)
+    const ways = exact.either ? which ? `You said which way round ${the(t.ref)} goes.` : 'It fits as well turned round, and the file doesn’t say which.' : null
+    return {
+      state: exact.doubt || (exact.either && !which) ? 'check' : 'ok', exact: true, note: [exact.doubt, ways].filter(Boolean).join(' ') || null,
+      spot: { port: measured.port, to: measured.to, offset, turn: (exact.turn + (which === ROUND ? 180 : 0)) % 360 },
+      question: exact.either ? { key, ask: `Which way round does ${the(t.ref)} go?`, choices: [AS_DRAWN, ROUND] } : null,
+    }
   }
   const words = holder.rest.filter((w) => !JOINING.has(w))
   const fits = (s: Seat, among: readonly string[]) => among.filter((w) => wordsFor(portOf(s.to)).includes(w)).length
@@ -327,7 +345,7 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   const notes = odd.length ? [`Nothing was done with “${odd.join(' ')}”.`] : []
   if (match.length > 1) {
     const spot = best(match)
-    if (!spot) return { ...waits, state: 'ask', note: `There’s no room for the ${t.ref} on the ${holder.thing.ref}.`, question }
+    if (!spot) return { ...waits, state: 'ask', note: `There’s no room for ${the(t.ref)} on ${the(holder.thing.ref)}.`, question }
     // The outside of a motor is the only place a wheel turns freely.
     if (!outside) notes.unshift(`The spec doesn’t say which side, so it’s on the ${portName(portOf(spot.to))}.`)
     return { state: notes.length ? 'check' : 'ok', exact: false, spot, note: notes.join(' ') || null, question: notes.length ? question : null }
@@ -335,7 +353,7 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   const open = !!(seat!.room[0] || seat!.room[1])
   if (open && !saysHowFar(where)) {
     const spot = best([seat!])
-    if (!spot) return { ...waits, state: 'ask', note: `There’s no room for the ${t.ref} there.`, question }
+    if (!spot) return { ...waits, state: 'ask', note: `There’s no room for ${the(t.ref)} there.`, question }
     if (where.turn || where.facing) spot.turn = turnFor(robot, library, part, spot, where)
     return { state: 'check', exact: false, spot, note: ['The spec doesn’t say how far along, so it’s in the nearest clear spot.', ...notes].join(' '), question: null }
   }
@@ -369,7 +387,7 @@ function turnFor(robot: RobotFile, library: PartLibrary, part: PartFile, spot: S
   return [0, 90, 180, 270].reduce((a, b) => (ahead(b) > ahead(a) + 1e-9 ? b : a))
 }
 
-function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, onSide: Finder, draft: Draft, answers: Answers, foundFor: FoundFor, say: Say): { wires: RobotFile['wires']; gaps: string[] } {
+function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, onSide: Finder, draft: Draft, answers: Answers, foundFor: FoundFor, say: Say): { wires: RobotFile['wires']; gaps: Gap[] } {
   const wires: RobotFile['wires'] = []
   const on = new Set<string>()
   /** Pins that a line is about, even if the wire isn't there yet. */
@@ -385,18 +403,18 @@ function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, onS
     if (whole?.part?.pins.some((p) => `${whole.instance}.${p.id}` === answer)) return { end: { ref: answer! }, thing: whole }
     if (!says.trim()) return { end: { state: 'ask', note: 'This wire only has one end.', question: { key, ask: 'Where does the other end go?', choices: everyPin(other) } }, thing: null }
     const sided = nameIn(says, onSide)
-    const hit = nameIn(says, byWords) ?? (sided && { ...sided, note: `Took this to be the ${sided.thing.ref}, which is the one on the ${/left/i.test(says) ? 'left' : 'right'}.` }) ?? bare(says, things, under)
+    const hit = nameIn(says, byWords) ?? (sided && { ...sided, note: `Took this to be ${the(sided.thing.ref)}, which is the one on the ${/left/i.test(says) ? 'left' : 'right'}.` }) ?? bare(says, things, under)
     if (!hit) return { end: { state: 'ask', note: `Nothing in the parts list is called “${says.trim()}”.`, question: { key, ask: `Which pin is “${says.trim()}”?`, choices: everyPin(other) } }, thing: null }
     const { thing, pin } = hit
     if ('note' in hit && typeof hit.note === 'string' && !answer) say(found, 'check', hit.note, { key, ask: `Which pin is “${says.trim()}”?`, choices: everyPin(other) })
-    if (thing.left) return { end: { state: 'out', note: `The ${thing.ref} was left out.` }, thing }
-    if (!thing.part) return { end: { state: 'waits', note: `Waits until you say what the ${thing.ref} is.` }, thing }
+    if (thing.left) return { end: { state: 'out', note: `${capital(the(thing.ref))} was left out.` }, thing }
+    if (!thing.part) return { end: { state: 'waits', note: `Waits until you say what ${the(thing.ref)} is.` }, thing }
     const match = matchPin(answer && thing.part.pins.some((p) => p.id === answer) ? answer : pin, thing.part, (p) => !on.has(`${thing.instance}.${p}`))
-    if (!match.pin) return { end: { state: 'ask', note: match.note!, question: { key, ask: `Which pin of the ${thing.ref}?`, choices: thing.part.pins.map((p) => ({ value: p.id, label: p.id })).concat(LEAVE) } }, thing }
+    if (!match.pin) return { end: { state: 'ask', note: match.note!, question: { key, ask: `Which pin of ${the(thing.ref)}?`, choices: thing.part.pins.map((p) => ({ value: p.id, label: p.id })).concat(LEAVE) } }, thing }
     const ref = `${thing.instance}.${match.pin}`
     spoken.add(ref)
-    if (match.state === 'check' && !answer) say(found, 'check', match.note, { key, ask: `Which pin of the ${thing.ref}?`, choices: thing.part.pins.map((p) => ({ value: p.id, label: p.id })).concat(LEAVE) })
-    if (!Object.hasOwn(robot.parts, thing.instance)) return { end: { state: 'waits', note: `Waits until the ${thing.ref} is on the robot.` }, thing }
+    if (match.state === 'check' && !answer) say(found, 'check', match.note, { key, ask: `Which pin of ${the(thing.ref)}?`, choices: thing.part.pins.map((p) => ({ value: p.id, label: p.id })).concat(LEAVE) })
+    if (!Object.hasOwn(robot.parts, thing.instance)) return { end: { state: 'waits', note: `Waits until ${the(thing.ref)} is on the robot.` }, thing }
     return { end: { ref }, thing }
   }
 
@@ -426,12 +444,12 @@ function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, onS
     on.add(a).add(b)
   }
 
-  const gaps: string[] = []
+  const gaps: Gap[] = []
   if (wires.length || spoken.size) for (const t of things) {
     // Nobody wires every pin of a board.
     if (!t.part?.model || t.part.category === 'board' || !Object.hasOwn(robot.parts, t.instance)) continue
     const bare = t.part.pins.map((p) => p.id).filter((p) => ![...(t.part!.ties.find((tie) => tie.includes(p)) ?? [p])].some((q) => on.has(`${t.instance}.${q}`) || spoken.has(`${t.instance}.${q}`)))
-    if (bare.length) gaps.push(`${capital(t.ref)}: ${listOf(bare, 20)}`)
+    if (bare.length) gaps.push({ instance: t.instance, name: capital(t.ref), pins: bare })
   }
   return { wires, gaps }
 }
@@ -444,7 +462,7 @@ function bare(says: string, things: readonly Thing[], under: Thing | null): { th
   if (under && (exact(under) || (has(under) && !(board && has(board))))) return { thing: under, pin: says, note: null }
   if (!board || !has(board)) return null
   const only = !things.some((t) => t !== board && exact(t))
-  return { thing: board, pin: says, note: only ? null : `The spec doesn’t say whose “${says.trim()}” this is, so it’s the ${board.ref}’s.` }
+  return { thing: board, pin: says, note: only ? null : `The spec doesn’t say whose “${says.trim()}” this is, so it’s ${the(board.ref)}’s.` }
 }
 
 /** Which thing one end of a wire is on, and what's left to say which pin. */

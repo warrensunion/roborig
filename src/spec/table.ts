@@ -81,7 +81,7 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
   let section = start
   let columns: Columns | null = null
   for (const [i, cells] of table.entries()) {
-    const text = cells.map((c) => c.trim()).filter(Boolean).join('  |  ')
+    const text = cells.map((c) => c.trim()).filter(Boolean).join(' | ')
     if (!text) continue
     const title = cells.filter((c) => c.trim()).length === 1 ? sectionOf(text) : null
     if (title) {
@@ -115,8 +115,8 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     const place = cell('place')
     if (use && says) {
       const count = Number.parseInt(cell('count'), 10)
-      if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, count: 1, piece: null })
-      else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, count: count >= 1 ? count : null, piece: null })
+      if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, count: 1, piece: null, doubt: null })
+      else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, count: count >= 1 ? count : null, piece: null, doubt: null })
     }
     if (place) for (const ref of refs.length ? refs : [says]) out.push({ kind: 'place', ...base, ref, says: place, exact: null })
     if (!says && !place) out.push({ kind: 'lost', ...base, why: null })

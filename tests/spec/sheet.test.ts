@@ -81,7 +81,7 @@ describe('spreadsheets', () => {
     const sheets = readXlsx(workbook({ Parts: readCsv(PARTS), 'Wires & pins': [['My robot’s wires'], [], ...readCsv(WIRES)] }))
     expect(sheets.map((s) => s.name)).toEqual(['Parts', 'Wires & pins'])
     check(draftFrom(null, sheets))
-    expect(draftFrom(null, sheets).rows.at(-1)).toMatchObject({ at: 'Wires & pins, row 8', text: 'U2.BO1  |  M2.+' })
+    expect(draftFrom(null, sheets).rows.at(-1)).toMatchObject({ at: 'Wires & pins, row 8', text: 'U2.BO1 | M2.+' })
   })
   it('takes the robot’s name from the top', () => {
     expect(draftFrom(null, [{ name: null, rows: readCsv(`My robot,,\n\n${PARTS}`) }]).name).toBe('My robot')
@@ -93,7 +93,7 @@ describe('spreadsheets', () => {
   })
   it('says which sheet it couldn’t use', () => {
     const draft = draftFrom(null, [{ name: 'Parts', rows: readCsv(PARTS) }, { name: 'Costs', rows: [['Shop', 'Price'], ['A', '3'], ['B', '4']] }])
-    expect(draft.rows.filter((r) => r.kind === 'lost').map((r) => [r.at, r.text])).toEqual([['Costs', '3 rows, starting “Shop  |  Price”']])
+    expect(draft.rows.filter((r) => r.kind === 'lost').map((r) => [r.at, r.text])).toEqual([['Costs', '3 rows, starting “Shop | Price”']])
   })
   it('turns down what isn’t a workbook, or is far too big once unpacked', () => {
     expect(() => readXlsx(strToU8('hello'))).toThrow('Excel')

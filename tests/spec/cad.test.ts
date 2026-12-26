@@ -115,6 +115,8 @@ describe('a robot on a frame of the person’s own', () => {
       const mid = (p: Pose) => compose(p, { pos: body.shapes[0]!.pos, quat: [1, 0, 0, 0] }).pos
       const now = mid(poses.get(`${byPart(plan.robot, part)[0]}.${body.id}`)!)
       const then = mid(was.get(`${byPart(ORIGINAL, part)[0]}.${body.id}`)!)
+      const [up, before] = [poses.get(`${byPart(plan.robot, part)[0]}.${body.id}`)!, was.get(`${byPart(ORIGINAL, part)[0]}.${body.id}`)!].map((p) => rotate(p.quat, [0, 0, 1]))
+      expect(up!.map((v) => Math.round(v)), `which way up the ${part} is`).toEqual(before!.map((v) => Math.round(v)))
       const off = Math.hypot(...now.map((v, i) => v - then[i]! + (s!.pos[i] ?? 0)))
       const said = plan.findings.find((f) => f.kind === 'place' && f.instances.some((id) => plan.robot.parts[id]!.part === part))!
       const out = Number(/(\d+) mm from/.exec(said.note ?? '')?.[1] ?? 0) / 1000
@@ -189,5 +191,32 @@ describe('what a CAD file can get wrong', () => {
     const { plan, stand } = planFor([cad(stepOf(ORIGINAL, NAMES, AS_IS))], LIBRARY, [], { 'cad up': '+z', 'cad front': '-x' })
     expect(stand).toEqual({ up: '+z', front: '-x' })
     expect(plan.findings.find((f) => f.question?.key === 'cad front')).toMatchObject({ state: 'ok', text: 'Minus X is ahead' })
+  })
+})
+
+describe('a part that would fit either way round', () => {
+  it('is pointed out, and turns round when the person says so', () => {
+    const source = cad(stepOf(ORIGINAL, NAMES, AS_IS))
+    const uno = (answers: Record<string, string>) => {
+      const { plan } = planFor([source], LIBRARY, [], answers)
+      const f = plan.findings.find((x) => x.kind === 'place' && x.text.startsWith('Arduino'))!
+      return { f, turn: plan.robot.mounts.find((m) => m.port.startsWith(`${f.instances[0]}.`))!.turn }
+    }
+    const first = uno({})
+    expect(first).toMatchObject({ turn: 0, f: { state: 'check', question: { choices: [{ value: 'as drawn' }, { value: 'round' }] } } })
+    expect(uno({ [first.f.question!.key]: 'as drawn' })).toMatchObject({ turn: 0, f: { state: 'ok' } })
+    expect(uno({ [first.f.question!.key]: 'round' })).toMatchObject({ turn: 180, f: { state: 'ok' } })
+  })
+})
+
+describe('a piece with a name we know and a size we don’t', () => {
+  it('is pointed out', () => {
+    const { rightWheel: _, ...rest } = NAMES
+    const at = matrix([...posesOf(ORIGINAL, LIBRARY)].find(([body]) => body.startsWith('rightWheel.'))![1])
+    const wheel = () => [{ shape: k.transform(k.scale(solidOf(LIBRARY.get('wheel-tt')!, () => AS_IS), { x: 0, y: 0, z: 0 }, 1.25), at), name: 'TT Wheel' }]
+    const { plan } = planFor([cad(stepOf(ORIGINAL, rest, AS_IS, wheel))], LIBRARY, [], {})
+    const [mine] = plan.findings.filter((f) => f.kind === 'part' && f.text.includes(' 78.8'))
+    expect(mine).toMatchObject({ state: 'check', note: expect.stringMatching(/78.8 × 78.8 × 37.8 mm in the CAD file, and ours is 63 × 63 × 30.2 mm/), question: { choices: expect.arrayContaining([expect.objectContaining({ value: 'make:rubber' })]) } })
+    expect(plan.findings.filter((f) => f.kind === 'part' && f.state !== 'ok')).toHaveLength(1)
   })
 })

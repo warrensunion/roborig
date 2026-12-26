@@ -16,6 +16,7 @@ import { boardOf, emptyRobot, isEmpty, swapPart } from './build/robot.ts'
 import { withFaces } from './build/seats.ts'
 import { EXAMPLES, TASKS, type Example } from './examples.ts'
 import type { Arranging, BenchApi, Build, Setup } from './panel.ts'
+import type { Spec } from '../spec/spec.ts'
 import { Traces } from './traces.ts'
 
 export interface State {
@@ -46,6 +47,8 @@ export interface State {
   mine: { id: string; name: string }[]
   /** What would be damaged by switching on, while it waits for an answer. */
   asking: WiringProblem[] | null
+  /** The build spec this robot came from, if it did. */
+  spec: Spec | null
   canUndo: boolean
   canRedo: boolean
 }
@@ -55,7 +58,7 @@ type Written = Pick<State, 'sketch' | 'uploaded' | 'build' | 'seed'> & { hex: st
 /** Typing has its own undo, so a step only says which program it had. Starting over begins another, and the old one waits here. */
 interface Program { last: Written | null }
 /** What undo brings back. */
-type Step = Pick<State, 'example' | 'robot' | 'task' | 'custom'> & { program: Program }
+type Step = Pick<State, 'example' | 'robot' | 'task' | 'custom' | 'spec'> & { program: Program }
 /** What a person can change about a robot, ours or theirs, with how they got there. */
 type Changes = Step & Written & { history: History<Step> }
 
@@ -77,7 +80,7 @@ function runsAlike(a: RobotFile, b: RobotFile): boolean {
 const starting = (example: Example): Omit<State, 'mine'> => ({
   example, robot: example.robot, task: example.task, custom: [], library: LIBRARY, seed: 0, rate: 1, sketch: example.sketch, uploaded: example.sketch, build: { state: 'shipped' },
   phase: 'loading', error: null, playing: false, time: 0, speed: null, goal: null, events: [], serial: '', traces: new Traces([]),
-  asking: null, canUndo: false, canRedo: false,
+  asking: null, spec: null, canUndo: false, canRedo: false,
 })
 
 export class Session implements BenchApi {
@@ -150,7 +153,7 @@ export class Session implements BenchApi {
   private set(change: Partial<State>): void {
     const before = this.state
     this.state = { ...before, ...change }
-    for (const key of ['example', 'robot', 'task', 'custom', 'sketch', 'uploaded', 'seed'] as const) {
+    for (const key of ['example', 'robot', 'task', 'custom', 'sketch', 'uploaded', 'seed', 'spec'] as const) {
       if (this.state[key] === before[key]) continue
       this.dirty = true
       this.saving ??= setTimeout(() => this.keepNow(), 300)
@@ -160,8 +163,8 @@ export class Session implements BenchApi {
   }
 
   private get step(): Step {
-    const { example, robot, task, custom } = this.state
-    return { example, robot, task, custom, program: this.program }
+    const { example, robot, task, custom, spec } = this.state
+    return { example, robot, task, custom, spec, program: this.program }
   }
 
   private send(message: ToWorker): void {
@@ -297,6 +300,10 @@ export class Session implements BenchApi {
 
   setTask(task: TaskFile): void {
     this.apply({ task })
+  }
+  /** Answers something about the spec this robot came from, with what that changes. It's one step, so undo takes back both. */
+  setSpec(spec: Spec, { robot, task }: { robot?: RobotFile; task?: TaskFile | null } = {}): void {
+    this.apply({ spec, ...(robot ? { robot } : {}), ...(task ? { task, example: { ...this.state.example, task } } : {}) })
   }
   /** Tries a robot of the person's own in another world. */
   chooseTask(task: TaskFile): void {
@@ -434,9 +441,9 @@ export class Session implements BenchApi {
       return false
     }
   }
-  private remembered({ built, robot, task, custom, sketch, uploaded, hex, seed }: Kept, example: Example): Changes {
-    const program: Program = { last: null }
-    return { example, robot, task, custom, program, sketch, uploaded, hex, seed, build: built ? { state: 'built', ...built } : { state: 'shipped' }, history: new History({ example, robot, task, custom, program }) }
+  private remembered({ built, robot, task, custom, sketch, uploaded, hex, seed, spec: kept }: Kept, example: Example): Changes {
+    const [program, spec]: [Program, Spec | null] = [{ last: null }, kept ?? null]
+    return { example, robot, task, custom, spec, program, sketch, uploaded, hex, seed, build: built ? { state: 'built', ...built } : { state: 'shipped' }, history: new History({ example, robot, task, custom, spec, program }) }
   }
   /** Writes down the robot on the bench, or forgets it if it's just as it came. */
   keepNow(): void {
@@ -444,27 +451,27 @@ export class Session implements BenchApi {
     this.saving = null
     if (!this.memory || !this.dirty) return
     this.dirty = false
-    const { example, robot, task, custom, sketch, uploaded, build, seed, hex } = this.changes
+    const { example, robot, task, custom, sketch, uploaded, build, seed, hex, spec } = this.changes
     const own = example.id.startsWith(OWN)
     if (!own && !this.changed && uploaded === example.sketch && !seed) return this.memory.keeper.forget(example.id)
     // Starting over needs the ones it came with too.
     const used = new Set([robot, example.robot].flatMap((r) => Object.values(r.parts)).map((p) => p.part))
     this.memory.keeper.save({
-      id: example.id, at: Date.now(), ...(own ? { example } : {}), robot, task, custom: custom.filter((p) => used.has(p.id)), sketch, uploaded, hex, seed,
+      id: example.id, at: Date.now(), ...(own ? { example } : {}), robot, task, custom: custom.filter((p) => used.has(p.id)), sketch, uploaded, hex, seed, ...(spec ? { spec } : {}),
       built: build.state === 'built' ? { flashBytes: build.flashBytes, ramBytes: build.ramBytes } : null,
     })
   }
 
   /** Whether anything about the example is different from how it came. */
   get changed(): boolean {
-    const { example, robot, task, sketch } = this.state
-    return !same(robot, example.robot) || !same(task, example.task) || sketch !== example.sketch
+    const { example, robot, task, sketch, spec } = this.state
+    return !same(robot, example.robot) || !same(task, example.task) || sketch !== example.sketch || !same([spec], [example.spec ?? null])
   }
   /** Puts the robot, its world and its sketch back how they came. It's one step, so undo brings everything back. */
   startOver(): void {
     const { example, robot, task, library, custom } = this.state
     this.write({ last: null }, { sketch: example.sketch, uploaded: example.hex ? example.sketch : '', build: { state: 'shipped' }, seed: 0, hex: example.hex })
-    this.set({ robot: example.robot, task: example.task, ...this.partsOn(example.robot, custom) })
+    this.set({ robot: example.robot, task: example.task, spec: example.spec ?? null, ...this.partsOn(example.robot, custom) })
     this.history.change(this.step)
     this.settle(robot, task, library, true)
   }
@@ -509,10 +516,10 @@ export class Session implements BenchApi {
     return id
   }
   /** Puts a robot from a file on the bench. Its sketch is compiled, and nothing runs until someone says so. */
-  async openProject({ robot: saved, parts, task, sketch }: Project): Promise<void> {
+  async openProject({ robot: saved, parts, task, sketch }: Project, spec: Spec | null = null): Promise<void> {
     const name = this.unused(saved.name)
     const robot = name === saved.name ? saved : { ...saved, name }
-    this.place({ id: this.newId(), name, robot, task: task ?? TASKS[0]!, board: '', sketch: sketch ?? BLANK, hex: '' }, { uploaded: '', custom: parts }, true)
+    this.place({ id: this.newId(), name, robot, task: task ?? TASKS[0]!, board: '', sketch: sketch ?? BLANK, hex: '', ...(spec ? { spec } : {}) }, { uploaded: '', custom: parts, spec }, true)
     if (sketch !== null && boardOf(robot, this.state.library)) await this.upload(false)
   }
   /** What a file of the robot on the bench holds. */

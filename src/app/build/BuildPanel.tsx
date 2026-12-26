@@ -30,9 +30,9 @@ const portWords = (port: string) => port.replace(/([A-Z])/g, ' $1').toLowerCase(
 const chipId = (pin: string) => `chip ${pin}`
 const mm = (metres: number) => +(metres * 1000).toFixed(3)
 
-interface Props { session: Session; state: State; build: Build; scene: StageScene | null; /** What to say about keeping work, if this browser can't. */ unkept: string | null; /** Opens the sketch. */ onSketch: () => void }
+interface Props { session: Session; state: State; build: Build; scene: StageScene | null; /** What to say about keeping work, if this browser can't. */ unkept: string | null; /** Opens the sketch. */ onSketch: () => void; onSpec: () => void }
 
-export function BuildPanel({ session, state, build, scene, unkept, onSketch }: Props) {
+export function BuildPanel({ session, state, build, scene, unkept, onSketch, onSpec }: Props) {
   const { robot, library } = state
   return (
     <section className="builder" aria-label="Build" onFocus={(e) => (lastFocus = e.target)}>
@@ -42,6 +42,7 @@ export function BuildPanel({ session, state, build, scene, unkept, onSketch }: P
       {build.problem && <p className="import-error" role="alert">{/[.?!]$/.test(build.problem) ? build.problem : `${build.problem}.`}</p>}
       <Problems state={state} build={build} scene={scene} />
       {boardOf(robot, library) && !state.uploaded && <p className="builder-note">There’s no program on the chip yet, so nothing will move. <button type="button" className="link" onClick={onSketch}>Write one</button></p>}
+      {isEmpty(robot) && <p className="builder-note">Is your robot written down already, or in a CAD file? <button type="button" className="link" onClick={onSpec}>Open its build spec</button></p>}
       <Drawer key={state.example.id} session={session} state={state} build={build} scene={scene} />
       <div className="builder-below">
         {build.wire ? <WireFields key={`${build.wire.from} ${build.wire.to}`} session={session} state={state} build={build} wire={build.wire} />

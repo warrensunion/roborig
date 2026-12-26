@@ -5,12 +5,12 @@ import { Problem } from '../cad/problem.ts'
 
 const row = { id: z.string(), /** Where in the file, such as "line 12". */ at: z.string(), /** As it was written. */ text: z.string() }
 export const Row = z.discriminatedUnion('kind', [
-  /** `ref` is what the spec calls it, and `says` is which part it is. `piece` is its number in a CAD file, whose shape could be used. */
-  z.object({ ...row, kind: z.literal('part'), ref: z.string(), says: z.string(), count: z.number().nullable(), piece: z.number().nullable() }),
-  /** `exact` is there when it was measured from a CAD file. */
+  /** `ref` is what the spec calls it, and `says` is which part it is. `piece` is its number in a CAD file, whose shape could be used, and `doubt` is what about that piece doesn't match the part its name does. */
+  z.object({ ...row, kind: z.literal('part'), ref: z.string(), says: z.string(), count: z.number().nullable(), piece: z.number().nullable(), doubt: z.string().nullable() }),
+  /** `exact` is there when it was measured from a CAD file. It's `either` if it would fit as well the other way round. */
   z.object({
     ...row, kind: z.literal('place'), ref: z.string(), says: z.string(),
-    exact: z.object({ on: z.string(), port: z.string(), offset: z.tuple([z.number(), z.number()]), turn: z.number(), doubt: z.string().nullable() }).nullable(),
+    exact: z.object({ on: z.string(), port: z.string(), offset: z.tuple([z.number(), z.number()]), turn: z.number(), doubt: z.string().nullable(), either: z.boolean() }).nullable(),
   }),
   /** `under` is the part its list is about, for lists that only say it once. */
   z.object({ ...row, kind: z.literal('wire'), from: z.string(), to: z.string(), color: z.string().nullable(), under: z.string().nullable() }),
