@@ -39,9 +39,14 @@ export async function openMemory(onFull: () => void): Promise<Memory | null> {
     const db = await done(opening)
     const all = (store: string) => done(db.transaction(store).objectStore(store).getAll() as IDBRequest<unknown[]>)
     const change = (store: string, how: (s: IDBObjectStore) => void) => {
-      const t = db.transaction(store, 'readwrite')
-      t.onabort = onFull
-      how(t.objectStore(store))
+      try {
+        const t = db.transaction(store, 'readwrite')
+        t.onabort = onFull
+        how(t.objectStore(store))
+      } catch {
+        // The browser closes it if someone clears their data, and the robot on the bench has to go on working.
+        onFull()
+      }
     }
     // One this version can't read is left out, so it can't stop the others from opening, but it stays kept.
     const read = <T>(as: z.ZodType<T>, from: unknown[]) => from.flatMap((v) => as.safeParse(v).data ?? [])

@@ -27,7 +27,7 @@ export const isEmpty = (robot: RobotFile): boolean => Object.keys(robot.parts).l
 
 /** The part that runs the sketch. */
 export function boardOf(robot: RobotFile, library: PartLibrary): string | null {
-  const named = Object.keys(robot.firmware).find((i) => robot.parts[i])
+  const named = Object.keys(robot.firmware).find((i) => Object.hasOwn(robot.parts, i))
   return named ?? Object.keys(robot.parts).find((i) => library.get(robot.parts[i]!.part)?.category === 'board') ?? null
 }
 
@@ -43,6 +43,17 @@ export function takenBy(robot: RobotFile, library: PartLibrary, ref: string): st
   const mount = robot.mounts.find((m) => m.port === ref || m.to === ref)
   return mount ? instanceOf(mount.port === ref ? mount.to : mount.port) : null
 }
+/** Throws for what goes together on paper but not in the hand: two parts in one place, or a second board. For files, which can say anything. */
+export function mustBuild(robot: RobotFile, library: PartLibrary): void {
+  const boards = Object.keys(robot.parts).filter((i) => library.get(robot.parts[i]!.part)?.category === 'board')
+  if (boards.length > 1) throw new Error('A robot can only have one board so far')
+  const stray = Object.keys(robot.firmware).find((i) => !boards.includes(i))
+  if (stray) throw new Error(`There’s a sketch for ${stray}, which isn’t a board on this robot`)
+  robot.mounts.forEach((m, i) => {
+    const before = { ...robot, mounts: robot.mounts.slice(0, i) }
+    for (const ref of [m.port, m.to]) mustBeFree(before, library, ref)
+  })
+}
 function mustBeFree(robot: RobotFile, library: PartLibrary, ref: string): void {
   const taken = takenBy(robot, library, ref)
   if (taken) throw new Error(`The ${nameOf(robot, library, taken)} is already there`)
@@ -52,6 +63,16 @@ const mountAt = (instance: string, { port, to, offset, turn }: Spot): Mount => (
 /** What's left of a name such as "TT gear motor, 1:48" when it needs a number after it. */
 const short = (name: string) => name.split(',')[0]!
 const sketchName = (robot: RobotFile) => `${robot.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sketch'}.ino`
+
+/** What a motor or wheel is called on a robot with two sides: by the side its place is on, or that of the motor it's on. */
+function sideName(robot: RobotFile, library: PartLibrary, instance: string): string | null {
+  const category = library.get(robot.parts[instance]!.part)?.category
+  const placeOf = (i: string) => robot.mounts.find((m) => instanceOf(m.port) === i)?.to ?? ''
+  if (category !== 'motor' && category !== 'wheel') return null
+  const place = placeOf(category === 'motor' ? instance : instanceOf(placeOf(instance)))
+  const side = /(Left|Right)$/.exec(place)?.[1]
+  return side ? `${side} ${category}` : null
+}
 
 /** Puts a new part on. The first one has nothing to sit on, and everything else hangs from it. */
 export function addPart(robot: RobotFile, library: PartLibrary, part: PartFile, spot: Spot | null): { robot: RobotFile; instance: string } {
@@ -68,6 +89,8 @@ export function addPart(robot: RobotFile, library: PartLibrary, part: PartFile, 
     mounts: spot ? [...robot.mounts, mountAt(instance, spot)] : [],
     firmware: part.category === 'board' ? { ...robot.firmware, [instance]: sketchName(robot) } : robot.firmware,
   }
+  const side = sideName(next, library, instance)
+  if (side && !Object.values(robot.parts).some((p) => p.label === side)) next.parts[instance] = { part: part.id, label: side }
   whole(next, library)
   // Someone who starts with a motor still wants the robot to stand the way its chassis does.
   const structure = (i: string) => library.get(next.parts[i]!.part)?.category === 'structure'
@@ -86,8 +109,17 @@ export function movePart(robot: RobotFile, library: PartLibrary, instance: strin
   const at = robot.mounts.findIndex((m) => instanceOf(m.port) === instance)
   if (at < 0) throw new Error(`Everything else hangs from the ${nameOf(robot, library, instance)}, so it stays where it is`)
   if (branch(robot, instance).has(instanceOf(spot.to))) throw new Error(`The ${nameOf(robot, library, instance)} can’t sit on something that sits on it`)
-  if (robot.mounts[at]!.to !== spot.to) mustBeFree({ ...robot, mounts: robot.mounts.filter((_, i) => i !== at) }, library, spot.to)
-  return whole({ ...robot, mounts: robot.mounts.map((m, i) => (i === at ? mountAt(instance, spot) : m)) }, library)
+  const without = { ...robot, mounts: robot.mounts.filter((_, i) => i !== at) }
+  if (robot.mounts[at]!.to !== spot.to) mustBeFree(without, library, spot.to)
+  if (portOf(robot.mounts[at]!.port) !== spot.port) mustBeFree(without, library, `${instance}.${spot.port}`)
+  const next = { ...robot, parts: { ...robot.parts }, mounts: robot.mounts.map((m, i) => (i === at ? mountAt(instance, spot) : m)) }
+  for (const i of branch(robot, instance)) {
+    const { part, label } = robot.parts[i]!
+    if (!label || label !== sideName(robot, library, i)) continue
+    const side = sideName(next, library, i)
+    next.parts[i] = { part, ...(side ? { label: side } : {}) }
+  }
+  return whole(next, library)
 }
 
 /** Takes off a part, with everything on it and every wire to any of that. */

@@ -1,9 +1,10 @@
 // Building a robot by hand, one change at a time, without the page.
 import { describe, expect, it } from 'vitest'
 import { assemble } from '../../src/core/assembly.ts'
-import { RobotFile } from '../../src/core/format.ts'
+import { PartFile, RobotFile } from '../../src/core/format.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { addPart, addWire, baseOn, boardOf, emptyRobot, isEmpty, movePart, removePart, removeWire, renamePart, swapPart, swapsFor, type Spot } from '../../src/app/build/robot.ts'
+import { seatsFor } from '../../src/app/build/seats.ts'
 import { posesOf } from '../../src/cad/import/mount.ts'
 import { compose, invert } from '../../src/core/math.ts'
 import { readJson } from '../bench.ts'
@@ -55,8 +56,21 @@ describe('adding parts', () => {
   })
   it('gives two of the same part different names', () => {
     const { parts } = rolling()
-    expect(parts['tt-motor']!.label).toBeUndefined()
-    expect(parts['tt-motor-2']).toEqual({ part: 'tt-motor', label: 'TT gear motor 2' })
+    expect(parts['wheel-tt']!.label).toBe('Left wheel')
+    const { robot } = put(put(emptyRobot('Mine'), 'chassis-2wd', null).robot, 'ball-caster', at('top', 'chassis-2wd.underside', [-0.07, 0]))
+    const two = put(robot, 'ball-caster', at('top', 'chassis-2wd.underside', [0.07, 0])).robot
+    expect(two.parts['ball-caster']!.label).toBeUndefined()
+    expect(two.parts['ball-caster-2']).toEqual({ part: 'ball-caster', label: 'Ball caster 2' })
+  })
+  it('calls motors and wheels by the side they’re on, and keeps up when they move', () => {
+    const robot = put(put(put(emptyRobot('Mine'), 'chassis-2wd', null).robot, 'tt-motor', at('top', 'chassis-2wd.motorLeft')).robot, 'wheel-tt', at('hub', 'tt-motor.shaftLeft')).robot
+    const names = (r: RobotFile) => Object.values(r.parts).map((p) => p.label)
+    expect(names(robot)).toEqual([undefined, 'Left motor', 'Left wheel'])
+    const moved = movePart(robot, LIBRARY, 'tt-motor', at('top', 'chassis-2wd.motorRight'))
+    expect(names(moved)).toEqual([undefined, 'Right motor', 'Right wheel'])
+    // A name someone chose is theirs.
+    const own = renamePart(robot, 'tt-motor', 'Lefty')
+    expect(names(movePart(own, LIBRARY, 'tt-motor', at('top', 'chassis-2wd.motorRight')))).toEqual([undefined, 'Lefty', 'Right wheel'])
   })
   it('gives a board a sketch to run', () => {
     const robot = rolling()
@@ -167,5 +181,38 @@ describe('wires', () => {
     const next = removeWire(shipped, shipped.wires[3]!)
     expect(next.wires).toHaveLength(19)
     expect(next.wires).not.toContain(shipped.wires[3])
+  })
+})
+
+describe('what a change refuses', () => {
+  it('a place that’s taken, on either side', () => {
+    expect(() => movePart(rolling(), LIBRARY, 'tt-motor', at('top', 'chassis-2wd.motorRight'))).toThrow('already there')
+    const flat = (id: string) => ({ id, body: 'body', kind: 'flat', pos: [0, 0, 0], quat: [1, 0, 0, 0] })
+    const est = (value: number) => ({ value, source: 'estimate', note: 'A guess' })
+    const plate = PartFile.parse({
+      format: 'roborig.part/1', id: 'plate', name: 'Plate', category: 'structure', summary: 'Drawn', sources: {}, ports: [flat('a'), flat('b')],
+      bodies: [{ id: 'body', mass: est(0.02), material: 'pla', shapes: [{ type: 'box', size: [0.02, 0.02, 0.02] }] }],
+    })
+    const library = new Map([...LIBRARY, ['plate', plate]])
+    const on = addPart(put(emptyRobot('Mine'), 'chassis-2wd', null).robot, library, plate, at('a', 'chassis-2wd.deck')).robot
+    const both = addPart(on, library, part('ball-caster'), at('top', 'plate.b')).robot
+    expect(movePart(on, library, 'plate', at('b', 'chassis-2wd.deck')).mounts[0]!.port).toBe('plate.b')
+    expect(() => movePart(both, library, 'plate', at('b', 'chassis-2wd.deck'))).toThrow('already there')
+  })
+  it('a place meant for the other half of a joint', () => {
+    const base = put(emptyRobot('Mine'), 'arm-base', null).robot
+    expect(seatsFor(base, LIBRARY, part('arm-turret'), null)).toEqual([])
+    const servo = put(base, 'servo-mg996r', at('flange', 'arm-base.turntable')).robot
+    expect(seatsFor(servo, LIBRARY, part('arm-turret'), null).map((s) => [s.port, s.to])).toEqual([['hub', 'servo-mg996r.horn']])
+    // It doesn't matter which of the two was there first.
+    const motor = put(emptyRobot('Mine'), 'tt-motor', null).robot
+    expect(seatsFor(motor, LIBRARY, part('chassis-2wd'), null).map((s) => s.to)).toEqual(['tt-motor.top'])
+    expect(seatsFor(motor, LIBRARY, part('tt-motor'), null)).toEqual([])
+  })
+  it('a name made from the part that was there before', () => {
+    const robot = rolling()
+    const named = { ...robot, parts: { ...robot.parts, 'battery-2s-18650': { part: 'battery-2s-18650', label: '2 x 18650 battery pack 2' } } }
+    expect(swapPart(named, LIBRARY, 'battery-2s-18650', part('battery-4xaa')).parts['battery-2s-18650']).toEqual({ part: 'battery-4xaa' })
+    expect(swapPart(renamePart(named, 'battery-2s-18650', 'Juice'), LIBRARY, 'battery-2s-18650', part('battery-4xaa')).parts['battery-2s-18650']).toEqual({ part: 'battery-4xaa', label: 'Juice' })
   })
 })

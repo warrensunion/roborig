@@ -50,10 +50,14 @@ export interface State {
   canRedo: boolean
 }
 
+/** The sketch, and what's on the chip. */
+type Written = Pick<State, 'sketch' | 'uploaded' | 'build' | 'seed'> & { hex: string }
+/** Typing has its own undo, so a step only says which program it had. Starting over begins another, and the old one waits here. */
+interface Program { last: Written | null }
 /** What undo brings back. */
-type Step = Pick<State, 'example' | 'robot' | 'task' | 'custom'>
+type Step = Pick<State, 'example' | 'robot' | 'task' | 'custom'> & { program: Program }
 /** What a person can change about a robot, ours or theirs, with how they got there. */
-type Changes = Step & Pick<State, 'sketch' | 'uploaded' | 'build' | 'seed'> & { hex: string; history: History<Step> }
+type Changes = Step & Written & { history: History<Step> }
 
 export interface Loaded { /** Which robot it is, ours or theirs. */ id: string; robot: RobotFile; library: PartLibrary; task: TaskFile; bodies: string[]; poses: Float32Array }
 
@@ -102,6 +106,11 @@ export class Session implements BenchApi {
   /** Arrived since the page's text last changed. */
   private waiting: Partial<State> = {}
   private history: History<Step>
+  private program: Program
+  /** Something was changed here since it was last kept. Another tab may have kept newer work on a robot this one only looked at. */
+  private dirty = false
+  /** Robots started here, so no other tab can have put anything on them yet. */
+  private readonly fresh = new Set<string>()
   /** The robot someone chose to switch on in spite of what it would damage. */
   private allowed: RobotFile | null = null
   /** The run the page has already drawn, before the simulation was ready. */
@@ -115,13 +124,15 @@ export class Session implements BenchApi {
     const kept = [...(memory?.robots ?? [])].sort((a, b) => b.at - a.at)
     for (const k of kept) {
       const example = EXAMPLES.find((e) => e.id === k.id) ?? k.example
-      if (example) this.left.set(k.id, this.remembered(k, example))
+      // One that no longer goes together is left out, but it stays kept.
+      if (example && this.opens(k)) this.left.set(k.id, this.remembered(k, example))
     }
     const mine = kept.filter((k) => k.example && this.left.has(k.id)).map((k) => ({ id: k.id, name: k.robot.name }))
     const asked = new URLSearchParams(location.search).get('example')
     const example = this.left.get(asked ?? '')?.example ?? EXAMPLES.find((e) => e.id === asked) ?? EXAMPLES[0]!
     const left = this.left.get(example.id)
-    const { hex, history, ...changes }: Partial<Changes> = left ?? {}
+    const { hex, history, program, ...changes }: Partial<Changes> = left ?? {}
+    this.program = program ?? { last: null }
     this.state = { ...starting(example), ...changes, mine, ...this.partsOn(left?.robot ?? example.robot, left?.custom ?? []) }
     this.history = history ?? new History(this.step)
     this.hex = hex ?? example.hex
@@ -141,6 +152,7 @@ export class Session implements BenchApi {
     this.state = { ...before, ...change }
     for (const key of ['example', 'robot', 'task', 'custom', 'sketch', 'uploaded', 'seed'] as const) {
       if (this.state[key] === before[key]) continue
+      this.dirty = true
       this.saving ??= setTimeout(() => this.keepNow(), 300)
       break
     }
@@ -149,7 +161,7 @@ export class Session implements BenchApi {
 
   private get step(): Step {
     const { example, robot, task, custom } = this.state
-    return { example, robot, task, custom }
+    return { example, robot, task, custom, program: this.program }
   }
 
   private send(message: ToWorker): void {
@@ -259,8 +271,9 @@ export class Session implements BenchApi {
     this.set({ asking: null })
   }
 
+  /** Waits there, so the robot can be changed. */
   restart(): void {
-    this.load(this.state.playing)
+    this.load(false)
   }
 
   /** Goes past the 999 the AI can run, so layouts it was scored on can be watched here. */
@@ -305,16 +318,20 @@ export class Session implements BenchApi {
   private goTo(step: Step | null): void {
     if (!step) return
     const { robot, task, library } = this.state
-    this.set({ ...step, ...this.partsOn(step.robot, step.custom) })
-    this.settle(robot, task, library)
+    const { program, ...rest } = step
+    this.set({ ...rest, ...this.partsOn(step.robot, step.custom) })
+    const other = program !== this.program
+    if (other) this.write(program, program.last!)
+    this.settle(robot, task, library, other)
   }
   /** Starts again if the robot or its world is really different from before, and otherwise only draws it again. */
-  private settle(robot: RobotFile, task: TaskFile, library: PartLibrary): void {
+  private settle(robot: RobotFile, task: TaskFile, library: PartLibrary, other = false): void {
     const now = this.state
     this.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, asking: null, mine: this.state.mine.map((m) => (m.id === now.example.id ? { id: m.id, name: now.robot.name } : m)) })
     const partsAlike = Object.values(now.robot.parts).every((p) => JSON.stringify(library.get(p.part)) === JSON.stringify(now.library.get(p.part)))
-    if (task !== now.task || !partsAlike || !runsAlike(robot, now.robot)) return this.load(false)
-    if (!this.loaded) return
+    if (other || task !== now.task || !partsAlike || !runsAlike(robot, now.robot)) return this.load(false)
+    // If the last one couldn't be drawn, what's on the screen is an older robot.
+    if (this.loaded?.robot !== robot) return
     this.loaded = { ...this.loaded, robot: now.robot }
     this.onLoaded?.(this.loaded)
   }
@@ -337,7 +354,9 @@ export class Session implements BenchApi {
   /** The newest of everything, but for parts on this robot, which stay as they were put on it. */
   private partsOn(robot: RobotFile, own: PartFile[]): Pick<State, 'custom' | 'library'> {
     const used = new Set(Object.values(robot.parts).map((p) => p.part))
-    const parts = new Map([...this.made, ...own.filter((p) => used.has(p.id)).map((p) => [p.id, p] as const)])
+    const byId = (parts: PartFile[]) => parts.map((p) => [p.id, p] as const)
+    // One from a file is nowhere else, so it's here even while it's off the robot.
+    const parts = new Map([...byId(own), ...this.made, ...byId(own.filter((p) => used.has(p.id)))])
     const custom = [...parts.values()]
     return { custom, library: libraryWith(custom) }
   }
@@ -358,7 +377,7 @@ export class Session implements BenchApi {
   }
 
   /** Clears the bench, keeping the person's own parts and speed. A program still compiling was for what's there now, so it's dropped. */
-  private place(example: Example, { hex, history, ...changes }: Partial<Changes> = {}): void {
+  private place(example: Example, { hex, history, program, ...changes }: Partial<Changes> = {}, fresh = false): void {
     this.keepNow()
     const { rate, traces } = this.state
     this.left.set(this.state.example.id, this.changes)
@@ -374,7 +393,10 @@ export class Session implements BenchApi {
     this.uploading = null
     this.hex = hex ?? example.hex
     this.set({ ...starting(example), ...changes, rate, traces, mine, ...this.partsOn(changes.robot ?? example.robot, changes.custom ?? []) })
+    this.program = program ?? { last: null }
     this.history = history ?? new History(this.step)
+    // Looking at one that was kept before is no reason to keep it again.
+    this.dirty = fresh
     this.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo })
     const url = new URL(location.href)
     if (url.searchParams.get('example') !== example.id) {
@@ -384,26 +406,49 @@ export class Session implements BenchApi {
     this.load(false)
   }
 
+  private get written(): Written {
+    const { sketch, uploaded, build, seed } = this.state
+    return { sketch, uploaded, build: build.state === 'building' ? this.before : build, seed, hex: this.hex }
+  }
+  /** Puts another program in the editor and on the chip. One still compiling was for the old one, so it's dropped. */
+  private write(program: Program, { hex, ...written }: Written): void {
+    this.program.last = this.written
+    this.program = program
+    this.bench++
+    this.uploading = null
+    this.hex = hex
+    this.set(written)
+  }
   private get changes(): Changes {
-    const { example, robot, task, custom, sketch, uploaded, build, seed } = this.state
-    return { example, robot, task, custom, sketch, uploaded, build: build.state === 'building' ? this.before : build, seed, hex: this.hex, history: this.history }
+    return { ...this.step, ...this.written, history: this.history }
   }
   private get untouched(): boolean {
-    return this.state.example.id.startsWith(OWN) && isEmpty(this.state.robot) && !this.state.canUndo && !this.changed
+    return this.fresh.has(this.state.example.id) && isEmpty(this.state.robot) && !this.state.canUndo && !this.changed
   }
 
+  private opens({ robot, custom }: Kept): boolean {
+    try {
+      assemble(robot, this.partsOn(robot, custom).library)
+      return !custom.some((p) => LIBRARY.has(p.id))
+    } catch {
+      return false
+    }
+  }
   private remembered({ built, robot, task, custom, sketch, uploaded, hex, seed }: Kept, example: Example): Changes {
-    return { example, robot, task, custom, sketch, uploaded, hex, seed, build: built ? { state: 'built', ...built } : { state: 'shipped' }, history: new History({ example, robot, task, custom }) }
+    const program: Program = { last: null }
+    return { example, robot, task, custom, program, sketch, uploaded, hex, seed, build: built ? { state: 'built', ...built } : { state: 'shipped' }, history: new History({ example, robot, task, custom, program }) }
   }
   /** Writes down the robot on the bench, or forgets it if it's just as it came. */
   keepNow(): void {
     if (this.saving) clearTimeout(this.saving)
     this.saving = null
-    if (!this.memory) return
+    if (!this.memory || !this.dirty) return
+    this.dirty = false
     const { example, robot, task, custom, sketch, uploaded, build, seed, hex } = this.changes
     const own = example.id.startsWith(OWN)
     if (!own && !this.changed && uploaded === example.sketch && !seed) return this.memory.keeper.forget(example.id)
-    const used = new Set(Object.values(robot.parts).map((p) => p.part))
+    // Starting over needs the ones it came with too.
+    const used = new Set([robot, example.robot].flatMap((r) => Object.values(r.parts)).map((p) => p.part))
     this.memory.keeper.save({
       id: example.id, at: Date.now(), ...(own ? { example } : {}), robot, task, custom: custom.filter((p) => used.has(p.id)), sketch, uploaded, hex, seed,
       built: build.state === 'built' ? { flashBytes: build.flashBytes, ramBytes: build.ramBytes } : null,
@@ -415,12 +460,24 @@ export class Session implements BenchApi {
     const { example, robot, task, sketch } = this.state
     return !same(robot, example.robot) || !same(task, example.task) || sketch !== example.sketch
   }
+  /** Puts the robot, its world and its sketch back how they came. It's one step, so undo brings everything back. */
   startOver(): void {
-    this.place(this.state.example)
+    const { example, robot, task, library, custom } = this.state
+    this.write({ last: null }, { sketch: example.sketch, uploaded: example.hex ? example.sketch : '', build: { state: 'shipped' }, seed: 0, hex: example.hex })
+    this.set({ robot: example.robot, task: example.task, ...this.partsOn(example.robot, custom) })
+    this.history.change(this.step)
+    this.settle(robot, task, library, true)
+  }
+
+  /** Puts another sketch in the editor. Undo brings back the one that was there. */
+  openSketch(sketch: string): void {
+    this.write({ last: null }, { ...this.written, sketch })
+    this.history.change(this.step)
+    this.set({ canUndo: true, canRedo: false })
   }
 
   open(setup: Setup): void {
-    this.place({ id: this.newId(), name: setup.robot.name, ...setup }, { custom: this.state.custom })
+    this.place({ id: this.newId(), name: setup.robot.name, ...setup }, { custom: this.state.custom }, true)
   }
 
   /** Opens one of ours or one of theirs, as it was left. */
@@ -434,19 +491,28 @@ export class Session implements BenchApi {
   private newId(): string {
     return `${OWN}${crypto.getRandomValues(new Uint32Array(2)).reduce((s, n) => s + n.toString(36), '')}`
   }
+  /** This name, with a number after it if another of theirs has it. */
+  private unused(name: string): string {
+    // The one that's open may be about to go from the list.
+    const taken = new Set(this.state.mine.filter((m) => !this.untouched || m.id !== this.state.example.id).map((m) => m.name))
+    for (let n = 1; ; n++) {
+      const next = n > 1 ? `${name} ${n}` : name
+      if (!taken.has(next)) return next
+    }
+  }
   /** Clears the bench for a robot of the person's own, and gives its id. */
   newRobot(): string {
     const id = this.newId()
-    // The one that's open may be about to go from the list.
-    const taken = new Set(this.state.mine.filter((m) => !this.untouched || m.id !== this.state.example.id).map((m) => m.name))
-    let name = 'My robot'
-    for (let n = 2; taken.has(name); n++) name = `My robot ${n}`
-    this.place({ id, name, robot: emptyRobot(name), task: TASKS[0]!, board: '', sketch: BLANK, hex: '' }, { uploaded: '' })
+    this.fresh.add(id)
+    const name = this.unused('My robot')
+    this.place({ id, name, robot: emptyRobot(name), task: TASKS[0]!, board: '', sketch: BLANK, hex: '' }, { uploaded: '' }, true)
     return id
   }
   /** Puts a robot from a file on the bench. Its sketch is compiled, and nothing runs until someone says so. */
-  async openProject({ robot, parts, task, sketch }: Project): Promise<void> {
-    this.place({ id: this.newId(), name: robot.name, robot, task: task ?? TASKS[0]!, board: '', sketch: sketch ?? BLANK, hex: '' }, { uploaded: '', custom: parts })
+  async openProject({ robot: saved, parts, task, sketch }: Project): Promise<void> {
+    const name = this.unused(saved.name)
+    const robot = name === saved.name ? saved : { ...saved, name }
+    this.place({ id: this.newId(), name, robot, task: task ?? TASKS[0]!, board: '', sketch: sketch ?? BLANK, hex: '' }, { uploaded: '', custom: parts }, true)
     if (sketch !== null && boardOf(robot, this.state.library)) await this.upload(false)
   }
   /** What a file of the robot on the bench holds. */

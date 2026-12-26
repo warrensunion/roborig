@@ -4,7 +4,7 @@ import { ConvexHull } from 'three/addons/math/ConvexHull.js'
 import { assemble, type PartLibrary } from '../../core/assembly.ts'
 import type { RobotFile, Shape, Vec3 } from '../../core/format.ts'
 import { compose, rotate, type Pose } from '../../core/math.ts'
-import { along, dot, minus, unit } from '../vec.ts'
+import { along, dot, minus, size, unit } from '../vec.ts'
 import { branch, nameOf, posesOf } from './mount.ts'
 
 /** How far parts may sink into each other before it counts, in metres. Pins, screw heads and rounding need a little. */
@@ -36,12 +36,22 @@ function convexesOf(s: Shape): Convex[] {
   }
 }
 
-const place = ({ corners, ways }: Convex, at: Pose): Convex => ({ corners: corners.map((c) => along(at.pos, rotate(at.quat, c), 1)), ways: ways.map((w) => rotate(at.quat, w)) })
+/** With the box round it, because most pairs aren't near each other. */
+interface Placed extends Convex { min: number[]; max: number[] }
+
+function place({ corners, ways }: Convex, at: Pose): Placed {
+  const now = corners.map((c) => along(at.pos, rotate(at.quat, c), 1))
+  const ends = (pick: (...v: number[]) => number) => [0, 1, 2].map((k) => pick(...now.map((c) => c[k]!)))
+  return { corners: now, ways: ways.map((w) => rotate(at.quat, w)), min: ends(Math.min), max: ends(Math.max) }
+}
 const middle = ({ corners }: Convex) => corners.reduce((m, c) => along(m, c, 1 / corners.length), [0, 0, 0] as Vec3)
 
 /** They're clear of each other if they are along any one direction, and the ways their sides face are the ones to try. */
-function overlap(a: Convex, b: Convex): boolean {
-  return [...a.ways, ...b.ways, unit(minus(middle(b), middle(a)))].every((way) => {
+function overlap(a: Placed, b: Placed): boolean {
+  if ([0, 1, 2].some((k) => a.max[k]! - b.min[k]! <= ALLOWED || b.max[k]! - a.min[k]! <= ALLOWED)) return false
+  // Two in just the same place have no direction between them.
+  const between = minus(middle(b), middle(a))
+  return [...a.ways, ...b.ways, ...(size(between) > 1e-9 ? [unit(between)] : [])].every((way) => {
     const [mine, theirs] = [a, b].map((c) => c.corners.map((p) => dot(p, way))) as [number[], number[]]
     return Math.min(Math.max(...mine) - Math.min(...theirs), Math.max(...theirs) - Math.min(...mine)) > ALLOWED
   })

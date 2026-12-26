@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PartFile } from '../core/format.ts'
+import { PartFile } from '../core/format.ts'
 import { LIBRARY } from '../parts/library.ts'
 import type { FromWorker, ToWorker } from '../sim/protocol.ts'
 import { addPart, addWire, emptyRobot, removePart, renamePart } from './build/robot.ts'
@@ -38,6 +38,18 @@ beforeEach(() => {
   vi.stubGlobal('history', { replaceState() {} })
 })
 afterEach(() => vi.unstubAllGlobals())
+
+const est = (value: number) => ({ value, source: 'estimate', note: 'A guess' })
+const block = (id: string) => withFaces(PartFile.parse({
+  format: 'roborig.part/1', id, name: 'My block', category: 'custom', summary: 'Drawn', sources: {},
+  bodies: [{ id: 'body', mass: est(0.02), material: 'pla', shapes: [{ type: 'box', size: [0.02, 0.02, 0.02] }] }],
+}))
+/** The wall stopper with a part of the person's own on it. */
+function withBlock() {
+  const { robot, task } = EXAMPLES[0]!
+  const mine = block('my-block')
+  return { robot: addPart(robot, new Map([...LIBRARY, [mine.id, mine]]), mine, { port: 'underside', to: 'chassis.deck', offset: [0.07, 0.04], turn: 0 }).robot, parts: [mine], task }
+}
 
 describe('what panels can do to the bench', () => {
   it('lists the examples in order, each with its own task', () => {
@@ -230,6 +242,51 @@ describe('undo', () => {
   })
 })
 
+describe('starting over', () => {
+  it('is one step, and undo brings back the robot and its sketch', () => {
+    const s = new Session()
+    s.newRobot()
+    s.setRobot(addPart(s.get().robot, LIBRARY, part('uno-r3'), null).robot)
+    s.edit('// mine')
+    s.startOver()
+    expect(s.get()).toMatchObject({ phase: 'empty', robot: { parts: {} }, canUndo: true })
+    expect(s.get().sketch).not.toBe('// mine')
+    s.edit('// after')
+    s.undo()
+    expect(s.get()).toMatchObject({ sketch: '// mine', robot: { root: 'uno-r3' } })
+    s.redo()
+    expect(s.get()).toMatchObject({ sketch: '// after', robot: { parts: {} } })
+  })
+  it('puts the program back on the chip too', async () => {
+    const s = new Session()
+    vi.stubGlobal('fetch', compiler({ ok: true, hex: blink, flashBytes: 10, ramBytes: 1 }))
+    s.edit('// mine')
+    await s.upload()
+    s.startOver()
+    expect(s.get()).toMatchObject({ uploaded: EXAMPLES[0]!.sketch, build: { state: 'shipped' } })
+    s.undo()
+    expect(s.get()).toMatchObject({ uploaded: '// mine', build: { state: 'built', flashBytes: 10 } })
+    expect(FakeWorker.last.load.programs).toEqual({ uno: new Uint8Array() })
+  })
+  it('so is opening a sketch over the one that’s there', () => {
+    const s = new Session()
+    s.edit('// mine')
+    s.openSketch('// theirs')
+    expect(s.get()).toMatchObject({ sketch: '// theirs', uploaded: EXAMPLES[0]!.sketch, robot: EXAMPLES[0]!.robot })
+    s.undo()
+    expect(s.get().sketch).toBe('// mine')
+  })
+  it('keeps the parts a robot from a file came with', async () => {
+    const s = new Session()
+    await s.openProject({ ...withBlock(), sketch: null })
+    s.setRobot(removePart(s.get().robot, 'my-block'))
+    s.startOver()
+    expect(Object.keys(s.get().robot.parts)).toContain('my-block')
+    expect(s.get().library.has('my-block')).toBe(true)
+    expect(FakeWorker.last.load.custom.map((p) => p.id)).toEqual(['my-block'])
+  })
+})
+
 describe('changes that don’t change how it runs', () => {
   it('leave the run alone', () => {
     const s = new Session()
@@ -240,6 +297,29 @@ describe('changes that don’t change how it runs', () => {
     expect(FakeWorker.last.sent).toHaveLength(sent)
     expect(s.get().goal?.outcome).toBe('passed')
     expect(s.get().robot.parts.uno!.label).toBe('Brain')
+  })
+})
+
+describe('what is drawn', () => {
+  it('is never the last robot’s bodies under a new robot’s name', () => {
+    const s = new Session()
+    FakeWorker.last.passes()
+    const drawn: [string, number][] = []
+    s.onLoaded = (l) => drawn.push([l.robot.name, Object.keys(l.robot.parts).length])
+    // It doesn't go together, so it can't be drawn.
+    s.setRobot({ ...s.get().robot, parts: { ...s.get().robot.parts, odd: { part: 'uno-r3' } } })
+    s.setRobot({ ...s.get().robot, name: 'Renamed' })
+    expect(drawn).toEqual([])
+  })
+  it('starts again when a part on the robot changes shape, and not for one that isn’t on it', () => {
+    const s = new Session()
+    s.setRobot({ ...withBlock().robot }, ...withBlock().parts)
+    const loads = () => FakeWorker.last.sent.filter((m) => m.type === 'load').length
+    const before = loads()
+    s.addPart({ ...block('spare'), summary: 'New' })
+    expect(loads()).toBe(before)
+    s.addPart({ ...block('my-block'), summary: 'New' })
+    expect(loads()).toBe(before + 1)
   })
 })
 
@@ -274,6 +354,29 @@ describe('switching on', () => {
     expect(FakeWorker.last.load.play).toBe(false)
     expect(s.get().asking).not.toBeNull()
   })
+})
+
+it('asks before a swap runs on, if the new part would be damaged', () => {
+  const s = new Session()
+  shorted(s)
+  FakeWorker.last.passes()
+  s.runAnyway()
+  const { run, task } = FakeWorker.last.load
+  FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+  FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 3, playing: true, speed: null, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: null as never } })
+  s.swap('battery', 'battery-4xaa')
+  expect(FakeWorker.last.load.play).toBe(false)
+  expect(s.get().asking).not.toBeNull()
+})
+
+it('goes back to the start and waits there, even from the middle of a run', () => {
+  const s = new Session()
+  s.toggle()
+  const { run, task } = FakeWorker.last.load
+  FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+  FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 3, playing: true, speed: null, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: null as never } })
+  s.restart()
+  expect(FakeWorker.last.load.play).toBe(false)
 })
 
 describe('a robot of one’s own', () => {
@@ -326,6 +429,8 @@ describe('a robot of one’s own', () => {
     await s.openProject({ robot, task, parts: [], sketch: '// theirs' })
     expect(s.get()).toMatchObject({ robot, sketch: '// theirs', uploaded: '// theirs', build: { state: 'built' }, mine: [{ name: robot.name }] })
     expect(FakeWorker.last.load).toMatchObject({ play: false, programs: { uno: new Uint8Array() } })
+    await s.openProject({ robot, task, parts: [], sketch: null })
+    expect(s.get().mine.map((m) => m.name)).toEqual([`${robot.name} 2`, robot.name])
   })
 })
 
@@ -374,6 +479,58 @@ describe('keeping work', () => {
     expect(again.changed).toBe(false)
     again.setRobot(removePart(again.get().robot, 'sensor'))
     expect(again.changed).toBe(true)
+  })
+  it('keeps the parts it came with, even while they’re off it', async () => {
+    const { open } = storage()
+    const s = open()
+    await s.openProject({ ...withBlock(), sketch: null })
+    s.setRobot(removePart(s.get().robot, 'my-block'))
+    s.keepNow()
+    vi.stubGlobal('location', new URL(`http://localhost/?example=${s.get().example.id}`))
+    const again = open()
+    again.startOver()
+    expect(Object.keys(again.get().robot.parts)).toContain('my-block')
+    expect(again.get().library.has('my-block')).toBe(true)
+  })
+  it('leaves alone what another tab has kept since, unless something is changed here', () => {
+    const { open, robots } = storage()
+    const s = open()
+    const id = s.newRobot()
+    s.keepNow()
+    vi.stubGlobal('location', new URL(`http://localhost/?example=${id}`))
+    const other = open()
+    s.setRobot(addPart(s.get().robot, LIBRARY, part('uno-r3'), null).robot)
+    s.keepNow()
+    other.keepNow()
+    other.choose(EXAMPLES[0]!.id)
+    expect(Object.keys(robots.get(id)!.robot.parts)).toEqual(['uno-r3'])
+    other.setRobot(removePart(other.get().robot, 'sensor'))
+    other.keepNow()
+    expect(robots.has(EXAMPLES[0]!.id)).toBe(true)
+  })
+  it('opens without a robot that no longer goes together, and still keeps it', () => {
+    const { open, robots } = storage()
+    const s = open()
+    const id = s.newRobot()
+    s.setRobot(addPart(s.get().robot, LIBRARY, part('uno-r3'), null).robot)
+    s.keepNow()
+    const kept = robots.get(id)!
+    robots.set(id, { ...kept, robot: { ...kept.robot, parts: { 'uno-r3': { part: 'gone' } } } })
+    robots.set('wall-stopper', { ...kept, id: 'wall-stopper', example: undefined, custom: [{ ...part('uno-r3'), summary: 'Not ours' }] })
+    vi.stubGlobal('location', new URL(`http://localhost/?example=${id}`))
+    const again = open()
+    expect(again.get()).toMatchObject({ mine: [], example: { id: EXAMPLES[0]!.id }, robot: EXAMPLES[0]!.robot })
+    again.keepNow()
+    expect(robots.has(id)).toBe(true)
+  })
+  it('forgets a robot nothing was put on, once something else is opened', () => {
+    const { open, robots } = storage()
+    const s = open()
+    const id = s.newRobot()
+    s.keepNow()
+    expect(robots.has(id)).toBe(true)
+    s.choose(EXAMPLES[1]!.id)
+    expect(robots.has(id)).toBe(false)
   })
   it('keeps nothing for an example that is as it came', () => {
     const { open, robots } = storage()

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
 import { finish, openFile } from '../../src/cad/import/import.ts'
 import { removePart } from '../../src/app/build/robot.ts'
-import { clashes } from '../../src/cad/import/clash.ts'
+import { clashes, goesThrough } from '../../src/cad/import/clash.ts'
 import { bestWay, boxesFrom, movable, placesOn, putOn, roomAt, stillOn, takeOff, type Base, type Held } from '../../src/cad/import/mount.ts'
 import { toDataUrl, writeGlb } from '../../src/cad/glb.ts'
 import { makePart } from '../../src/cad/make-part.ts'
@@ -91,6 +91,24 @@ test('taking it off doesn’t bring back what someone took off themselves', () =
   const less = removePart(robot, 'sensor')
   const on = putOn(less, LIBRARY, bracket, base, null, bestWay(less, LIBRARY, bracket, base, null))
   expect(takeOff(on.robot, libraryWith([on.part]), on.placed, robot)).toEqual(less)
+})
+
+test('leaves off a shipped part someone took off, even from the place the bracket is in', () => {
+  const less = removePart(robot, 'sensor')
+  const front: Base = { ...base, to: 'chassis.front' }
+  const on = putOn(less, LIBRARY, bracket, front, null, bestWay(less, LIBRARY, bracket, front, null))
+  expect(takeOff(on.robot, libraryWith([on.part]), on.placed, robot)).toEqual(less)
+})
+
+test('can be taken off after the frame was swapped for another', () => {
+  const on = putOn(robot, LIBRARY, bracket, base, held, bestWay(robot, LIBRARY, bracket, base, held))
+  const other = { ...on.robot, parts: { ...on.robot.parts, chassis: { part: 'arm-base' } } }
+  expect(() => takeOff(other, libraryWith([on.part]), on.placed, robot)).not.toThrow()
+})
+
+test('two of the same thing in just the same place go through each other', () => {
+  const twice = { ...robot, parts: { ...robot.parts, second: { part: 'hc-sr04' } }, mounts: [...robot.mounts, { ...robot.mounts.find((m) => m.port === 'sensor.back')!, port: 'second.back' }] }
+  expect(goesThrough(twice, LIBRARY, 'second')).toContain('sensor')
 })
 
 test('takes it off again without undoing anything else', () => {

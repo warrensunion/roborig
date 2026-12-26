@@ -10,6 +10,9 @@ export type Quat = z.infer<typeof Quat>
 const Id = z.string().regex(/^[a-z0-9][a-zA-Z0-9-]*$/, 'letters, digits and dashes only')
 
 /** A number for a real component, with where it came from. */
+/** Goes straight into a style on the page, so it can only ever be a colour. */
+const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour like #8a8f98')
+
 export const Quantity = z.strictObject({
   value: z.number(),
   /** A key in the part's `sources`, or "estimate" (needs a note), or "derived" (needs a note). */
@@ -36,7 +39,7 @@ const shapeBase = {
   pos: Vec3.default([0, 0, 0]),
   quat: Quat.default([1, 0, 0, 0]),
   /** Seen by people, and by sensors that measure reflected light. */
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour like #8a8f98').default('#8a8f98'),
+  color: Color.default('#8a8f98'),
   /** Look only: matte plastic, metal, rubber, circuit board, clear acrylic. */
   finish: z.enum(['plastic', 'metal', 'rubber', 'pcb', 'acrylic']).default('plastic'),
   /** What this shape is made of, if it differs from the rest of its body: a rubber pad on a printed finger. */
@@ -182,7 +185,7 @@ export const RobotFile = z.strictObject({
     offset: z.tuple([z.number(), z.number()]).default([0, 0]),
     turn: z.number().default(0),
   })),
-  wires: z.array(z.strictObject({ from: z.string(), to: z.string(), color: z.string().optional() })),
+  wires: z.array(z.strictObject({ from: z.string(), to: z.string(), color: Color.optional() })),
   /** Board instance to sketch file, relative to the robot file. */
   firmware: z.record(Id, z.string()).default({}),
 })
