@@ -48,8 +48,19 @@ function overlap(a: Convex, b: Convex): boolean {
 }
 
 /** The names of whatever a new part goes through, or what it holds does, with everything that one carries. */
-export function clashes(robot: RobotFile, library: PartLibrary, part: string, holding: string | null): string[] {
-  const carried = holding ? branch(robot, holding) : new Set<string>()
+export const clashes = (robot: RobotFile, library: PartLibrary, part: string, holding: string | null): string[] =>
+  throughs(robot, library, part, holding ? branch(robot, holding) : new Set()).map((i) => nameOf(robot, library, i))
+
+/** The same for a part anyone put there, by hand or not. What it's fixed to doesn't count: a shaft belongs inside its wheel. */
+export function goesThrough(robot: RobotFile, library: PartLibrary, part: string): string[] {
+  const joined = new Set(robot.mounts.flatMap((m) => {
+    const [a, b] = [m.port, m.to].map((ref) => ref.slice(0, ref.indexOf('.'))) as [string, string]
+    return a === part ? [b] : b === part ? [a] : []
+  }))
+  return throughs(robot, library, part, new Set()).filter((i) => !joined.has(i))
+}
+
+function throughs(robot: RobotFile, library: PartLibrary, part: string, carried: ReadonlySet<string>): string[] {
   const poses = posesOf(robot, library)
   const solids = assemble(robot, library).bodies.map(({ name, instance, body }) => ({ instance, convexes: body.shapes.flatMap((s) => convexesOf(s).map((c) => place(c, compose(poses.get(name)!, s)))) }))
   const hit = new Set<string>()
@@ -59,5 +70,5 @@ export function clashes(robot: RobotFile, library: PartLibrary, part: string, ho
     if (!counts || hit.has(other.instance)) continue
     if (own.convexes.some((a) => other.convexes.some((b) => overlap(a, b)))) hit.add(other.instance)
   }
-  return [...hit].map((i) => nameOf(robot, library, i))
+  return [...hit]
 }

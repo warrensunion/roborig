@@ -66,7 +66,7 @@ export class GoalTracker {
   }
 
   check(dt: number): void {
-    if (this.final) return
+    if (this.final || !this.task.goals.length) return
     this.physics.readPoses(this.poses)
     this.travelled = Math.max(this.travelled, Math.hypot(this.poses[this.root * 7]! - this.start[0], this.poses[this.root * 7 + 1]! - this.start[1]))
     const limit = this.task.goals.find((g) => g.type === 'stopped')?.below ?? 0

@@ -36,6 +36,14 @@ const task = TaskFile.parse({
   ],
 })
 
+it('never ends a run that has no goals', () => {
+  const { state, engine } = world()
+  const tracker = new GoalTracker(TaskFile.parse({ ...task, goals: [], timeLimit: 1 }), engine, 'arm.base')
+  state.time = 5
+  tracker.check(0.01)
+  expect(tracker.report()).toMatchObject({ outcome: 'running', goals: [] })
+})
+
 function start() {
   const { state, engine } = world()
   const tracker = new GoalTracker(task, engine, 'arm.base')

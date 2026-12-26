@@ -238,7 +238,8 @@ export const TaskFile = z.strictObject({
     objects: z.record(z.string(), Vec3).default({}),
   }).optional(),
   timeLimit: z.number(),
-  goals: z.array(Goal).min(1),
+  /** With none, there's nothing to pass or fail, and it runs until someone stops it. */
+  goals: z.array(Goal),
 }).superRefine((task, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: 'custom', message: `${task.id}: ${message}` })
   const objects = new Set(task.objects.map((o) => o.id))
