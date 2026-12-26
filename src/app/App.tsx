@@ -139,7 +139,7 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
             }} />
             {session.changed && <Sure className="over" label="Start over" ask="Lose your changes?" about={`Put ${state.robot.name} back how it came`} onSure={() => go(() => session.startOver())} />}
           </div>
-          {!building && <Goals state={state} />}
+          {(!building || !build.movable) && <Goals state={state} />}
           {building && <div className="build-help"><button type="button" onClick={() => scene?.seeAll()} title="Home">See it all</button></div>}
           {building && isEmpty(state.robot) && <p className="bench-hint">Drag a part here to start</p>}
           {picked && !building && <PartCard robot={state.robot} library={state.library} instance={picked} onSwap={(part) => session.swap(picked, part)} onClose={() => setPicked(null)} />}

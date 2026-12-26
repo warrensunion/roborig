@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
 import { finish, openFile } from '../../src/cad/import/import.ts'
+import { removePart } from '../../src/app/build/robot.ts'
 import { clashes } from '../../src/cad/import/clash.ts'
 import { bestWay, boxesFrom, movable, placesOn, putOn, roomAt, stillOn, takeOff, type Base, type Held } from '../../src/cad/import/mount.ts'
 import { toDataUrl, writeGlb } from '../../src/cad/glb.ts'
@@ -84,6 +85,12 @@ test('starts clear of what is on the deck already, when it holds nothing', () =>
     const apart = own.min[0] >= b.max[0] || own.max[0] <= b.min[0] || own.min[1] >= b.max[1] || own.max[1] <= b.min[1]
     expect(apart, name).toBe(true)
   }
+})
+
+test('taking it off doesn’t bring back what someone took off themselves', () => {
+  const less = removePart(robot, 'sensor')
+  const on = putOn(less, LIBRARY, bracket, base, null, bestWay(less, LIBRARY, bracket, base, null))
+  expect(takeOff(on.robot, libraryWith([on.part]), on.placed, robot)).toEqual(less)
 })
 
 test('takes it off again without undoing anything else', () => {

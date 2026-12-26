@@ -86,6 +86,8 @@ export class StageScene {
   /** The robot and task the opening view was set for, and whether someone has moved the camera since. */
   private viewOf = ''
   private moved = false
+  /** Whether the pointer went down on nothing that can be dragged, so it moves the camera. */
+  private turning = false
   /** How far the picture is pushed sideways and down to clear the task card, as shares of the view. */
   private shift: [number, number] = [0, 0]
   /** What the opening view has to fit in, for a tall robot. It moves along with the camera. */
@@ -130,7 +132,10 @@ export class StageScene {
     // Before the camera controls hear of it, so grabbing something doesn't turn the view as well.
     canvas.addEventListener('pointerdown', (e) => {
       this.flight = null
-      this.onPin = this.builder?.press(e) === 'pin'
+      const on = this.builder?.press(e) ?? null
+      this.onPin = on === 'pin'
+      // A part dragged across the view, from here or from the drawer, doesn't turn it.
+      this.turning = !on
       this.grab(e)
     }, { capture: true })
     canvas.addEventListener('pointerdown', (e) => (this.pressedAt = [e.clientX, e.clientY]))
@@ -144,10 +149,14 @@ export class StageScene {
     })
     canvas.addEventListener('pointermove', (e) => {
       if (this.drag) this.dragTo(e)
-      else if (e.buttons && Math.hypot(e.clientX - this.pressedAt[0], e.clientY - this.pressedAt[1]) >= 4) this.moved = true
+      else if (this.turning && e.buttons && Math.hypot(e.clientX - this.pressedAt[0], e.clientY - this.pressedAt[1]) >= 4) this.moved = true
     })
-    canvas.addEventListener('pointercancel', () => this.letGo())
+    canvas.addEventListener('pointercancel', () => {
+      this.turning = false
+      this.letGo()
+    })
     canvas.addEventListener('pointerup', (e) => {
+      this.turning = false
       if (this.letGo() || this.onPin) return
       if (Math.hypot(e.clientX - this.pressedAt[0], e.clientY - this.pressedAt[1]) < 4) this.pick(e)
     })
@@ -192,6 +201,9 @@ export class StageScene {
     const view = `${id}, ${task.id}`
     // While building, what changed is seen to move, so it's clear what a click or an undo did.
     const stayed = view === this.viewOf && before?.root && this.root && before.root.position.distanceTo(this.root.position) < 0.05
+    // Going back to the start brings the camera along at once instead of gliding.
+    if (view === this.viewOf) this.keepUp()
+    if (this.builder && view === this.viewOf && this.root && !this.moved && !this.inView(this.boxOf(this.robotBodies()))) this.seeNew()
     if (this.builder && !calm.matches && (stayed || this.arriving)) this.settle(assembly.bodies.map((b) => ({ name: b.name, id: b.body.id, now: byName.get(b.name)!, was: before?.bodies.get(b.name) })))
     this.arriving = null
     this.world.updateMatrixWorld(true)
@@ -209,9 +221,7 @@ export class StageScene {
       this.start()
     }
     this.sonar = this.makeSonar(assembly.bodies.find((b) => b.part.model?.type === 'ultrasonic-ranger')?.name, byName)
-    // Going back to the start brings the camera along at once instead of gliding.
-    if (this.root) this.moveCamera(this.root.position.clone().sub(this.lastRoot ?? this.root.position))
-    this.lastRoot = this.root?.position.clone() ?? null
+    this.keepUp()
     this.builder?.load(this.drawn)
     this.mark()
   }
@@ -219,6 +229,7 @@ export class StageScene {
 
   /** Whether all of it shows, clear of what's written along the top. */
   private inView({ min, max }: THREE.Box3): boolean {
+    this.camera.updateMatrixWorld()
     const top = 1 - 100 / Math.max(this.host.clientHeight, 200)
     return [0, 1, 2, 3, 4, 5, 6, 7].every((i) => {
       const p = new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).project(this.camera)
@@ -229,7 +240,7 @@ export class StageScene {
   /** Starts every changed part from where it was, or a new one from a little above. */
   private settle(bodies: { name: string; id: string; now: THREE.Object3D; was: THREE.Object3D | undefined }[]): void {
     const from = new Map<THREE.Object3D, Pose>()
-    let unseen = !this.moved && !this.inView(this.boxOf(this.robotBodies()))
+    let unseen = false
     for (const { id, now, was } of bodies) {
       if (was && was.position.distanceTo(now.position) < 1e-6 && was.quaternion.angleTo(now.quaternion) < 1e-4) continue
       const { x, y, z } = now.position
@@ -239,8 +250,14 @@ export class StageScene {
     }
     if (!from.size) return
     this.glide = { from, began: performance.now() }
-    if (unseen) this.seeAll()
+    if (unseen) this.seeNew()
     this.place()
+  }
+
+  /** Shows all of a robot that was just put where it goes, before any of it is drawn on its way there. */
+  private seeNew(): void {
+    this.lastRoot = this.root?.position.clone() ?? null
+    this.seeAll()
   }
 
   private makeSonar(name: string | undefined, byName: Map<string, THREE.Object3D>): THREE.Mesh | null {
@@ -507,13 +524,27 @@ export class StageScene {
     return true
   }
 
+  /** Moves the camera as far as the robot has moved since it was last asked. */
+  private keepUp(): void {
+    const at = this.root?.position
+    if (at && this.lastRoot) {
+      if (at.distanceToSquared(this.lastRoot) < 1e-12) return
+      this.moveCamera(at.clone().sub(this.lastRoot))
+    }
+    this.lastRoot = at?.clone() ?? null
+  }
   private moveCamera(by: THREE.Vector3): void {
     if (!this.follow) return
     this.camera.position.x += by.x
     this.camera.position.y += by.y
     this.controls.target.x += by.x
     this.controls.target.y += by.y
-    this.fit?.translate(new THREE.Vector3(by.x, by.y, 0))
+    const along = new THREE.Vector3(by.x, by.y, 0)
+    this.fit?.translate(along)
+    for (const shot of this.flight ? [this.flight.from, this.flight.to] : []) {
+      shot.position.add(along)
+      shot.target.add(along)
+    }
   }
 
   /** The space taken by a tall robot and the things around it, or null for a low one. */
@@ -578,13 +609,7 @@ export class StageScene {
 
   private readonly draw = () => {
     this.raf = requestAnimationFrame(this.draw)
-    if (this.root && this.lastRoot && this.poses) {
-      const step = this.root.position.clone().sub(this.lastRoot)
-      if (step.lengthSq() > 1e-12) {
-        this.moveCamera(step)
-        this.lastRoot.copy(this.root.position)
-      }
-    }
+    this.keepUp()
     if (this.sunk !== this.sinkTo) {
       const by = this.sinkTo - this.sunk
       this.sunk = Math.abs(by) < 1e-4 || calm.matches ? this.sinkTo : this.sunk + by * 0.22

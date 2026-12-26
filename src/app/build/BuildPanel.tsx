@@ -158,7 +158,11 @@ function Drawer({ session, state, build, scene }: { session: Session; state: Sta
     <section className="drawer" aria-label="Parts">
       <div className="drawer-search">
         <input id="find-part" type="search" aria-keyshortcuts="/" title="Press / to come back here" placeholder="Search parts" aria-label="Search parts" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <p>{isEmpty(robot) ? 'Start with a frame. Everything else hangs from the first part.' : 'Drag a part onto the robot, or click it to put it in the best free place.'}</p>
+        <p>
+          {isEmpty(robot) ? 'Start with a frame. Everything else hangs from the first part.' : <span className="by-mouse">Drag a part onto the robot, or click it to put it in the best free place.</span>}
+          {/* The bench and the drawer aren't on the screen together here, so there's nowhere to drag to. */}
+          <span className="by-touch"> Tap a part and it goes in the best free place. Building is easier on a bigger screen.</span>
+        </p>
       </div>
       <div className="drawer-parts">
         {groups.map(([name, parts]) => (

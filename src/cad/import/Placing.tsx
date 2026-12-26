@@ -11,7 +11,7 @@ import { BASE_COLOR, HOLD_COLOR, samePick, type Picked, type Preview } from './p
 interface Choice { to: string; holds: string; base: Picked | null; face: Picked | null }
 /** What's on the robot now: the part, and its mirror image if that went on too. */
 interface On { placed: Placed[]; way: Way; through: string[] }
-/** Where the part went on each robot, by the robot's name, so it can still be taken off after looking at another. */
+/** Where the part went on each robot, by the robot’s id, so it can still be taken off after looking at another. */
 export type Memory = Map<string, { choice: Choice; on: On; /** What the faces in `choice` were picked from. */ features: Features }>
 
 interface Props {
@@ -27,14 +27,21 @@ interface Props {
 }
 
 export function Placing(props: Props) {
-  const { name } = useSyncExternalStore(props.bench.subscribe, props.bench.get).robot
+  const { robot, example } = useSyncExternalStore(props.bench.subscribe, props.bench.get)
   const own = useRef<Memory>(new Map())
-  return <PlacingOn key={name} {...props} memory={props.memory ?? own.current} />
+  if (!Object.keys(robot.parts).length) return (
+    <div className="import-form">
+      <h2>{props.part.name} is in your parts</h2>
+      <p>There’s no robot on the bench to put it on yet. Start one in Build, where you’ll find it under Yours.</p>
+      {props.onDone && <div className="import-buttons"><button type="button" onClick={props.onDone}>Import another</button></div>}
+    </div>
+  )
+  return <PlacingOn key={example.id} {...props} memory={props.memory ?? own.current} />
 }
 
 function PlacingOn({ bench, part, twin, features, preview, memory, onDone }: Props & { memory: Memory }) {
   const { robot, library, example } = useSyncExternalStore(bench.subscribe, bench.get)
-  const [before] = useState(() => memory.get(robot.name))
+  const [before] = useState(() => memory.get(example.id))
   const [wanted, setWanted] = useState<Choice>({ to: '', holds: '', base: null, face: null, ...before?.choice, ...(before?.features === features ? {} : { base: null, face: null }) })
   const [asking, setAsking] = useState<'base' | 'face'>('base')
   const [placed, setPlaced] = useState<On | null>(before?.on ?? null)
@@ -64,7 +71,7 @@ function PlacingOn({ bench, part, twin, features, preview, memory, onDone }: Pro
       const one = putOn(bare, library, part, base, held, w)
       const pair = both && twin && !held && otherJaw(bare, library, c.to) ? putPair(bare, library, [part, twin], base, w) : null
       const next: On = { placed: pair?.placed ?? [one.placed], way: w, through: clashes(one.robot, new Map([...library, [one.part.id, one.part]]), one.placed.instance, c.holds || null) }
-      memory.set(robot.name, { choice: c, on: next, features })
+      memory.set(example.id, { choice: c, on: next, features })
       setPlaced(next)
       bench.setRobot(pair?.robot ?? one.robot, ...(pair?.parts ?? [one.part]))
       setProblem(null)
@@ -79,7 +86,7 @@ function PlacingOn({ bench, part, twin, features, preview, memory, onDone }: Pro
       return setProblem('It can’t come off yet. Another of your parts is on it, or is where the thing it holds should go, so take that off first')
     }
     bench.setRobot(bare)
-    memory.delete(robot.name)
+    memory.delete(example.id)
     setPlaced(null)
     setProblem(null)
   }

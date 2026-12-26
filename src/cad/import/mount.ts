@@ -148,7 +148,8 @@ function without(robot: RobotFile, instance: string): RobotFile {
 
 /**
  * The robot without the part, keeping every other change made since. What it held goes back where it was. Then anything
- * the robot `came` with that had made way for a part of the person's own goes back too, once its place is free.
+ * the robot `came` with that had made way for a part of the person's own goes back too, if this frees a place for
+ * it. If its place was free all along, someone took it off themselves, and it stays off.
  * With another of their parts still standing on this one, what comes out doesn't go together.
  */
 export function takeOff(robot: RobotFile, library: PartLibrary, { instance, was }: Placed, came: RobotFile): RobotFile {
@@ -163,9 +164,13 @@ export function takeOff(robot: RobotFile, library: PartLibrary, { instance, was 
     if (spare) out = without(out, instanceOf(held.port))
     else out = { ...out, mounts: out.mounts.flatMap((m) => (m !== held ? [m] : back && free(back.to) ? [back] : [])) }
   }
+  const seat = robot.mounts.find((m) => instanceOf(m.port) === instance)
+  // On another of their parts it may have replaced something that part was holding, whose own place is free.
+  const onTheirs = seat && partOf(robot, library, instanceOf(seat.to))?.category === 'custom'
+  const taken = (ref: string) => !robot.parts[instanceOf(ref)] || (portAt(robot, library, ref).area === undefined && robot.mounts.some((m) => m.to === ref))
   for (const m of came.mounts) {
     const id = instanceOf(m.port)
-    if (!out.parts[id] && out.parts[instanceOf(m.to)] && free(m.to)) out = { ...out, parts: { ...out.parts, [id]: came.parts[id]! }, mounts: [...out.mounts, m] }
+    if ((onTheirs || taken(m.to)) && !out.parts[id] && out.parts[instanceOf(m.to)] && free(m.to)) out = { ...out, parts: { ...out.parts, [id]: came.parts[id]! }, mounts: [...out.mounts, m] }
   }
   return out
 }

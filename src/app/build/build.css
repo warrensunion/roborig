@@ -90,7 +90,11 @@
 [data-carrying] ~ .bench-hint { display: none; }
 .build-help { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; }
 
+.drawer-search .by-touch { display: none; }
 @media (max-width: 900px) {
+  .drawer-search .by-touch { display: inline; }
   .builder-below { max-height: none; }
-  .drawer-parts { max-height: 360px; }
+  .drawer { flex: none; }
+  .drawer-parts { height: 360px; }
+  .drawer-search .by-mouse { display: none; }
 }
