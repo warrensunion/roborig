@@ -14,7 +14,9 @@ export function pair(line: string): [string, string] | null {
   return at && at.index > 0 ? [line.slice(0, at.index).replace(/:$/, '').trim(), line.slice(at.index + at[0].length).trim()] : null
 }
 
-const ARROW = /\s*(?:<?[-–—]{1,3}>|[=]{1,2}>|→|↔|⟶|➜|\s--+\s|\s[–—]\s)\s*/
+const ARROW = /\s*(?:<?[-–—]{1,3}>|={1,2}>|→|↔|⟶|➜|\uF0E0)\s*/
+/** Without a head, a dash only counts when there's no arrow. It could be the minus of a battery. */
+const DASH = /\s+(?:--+|[–—])\s+/
 /** A line about wires. Several in a row, or several ends after an arrow, are several wires. */
 export function wiresIn(line: string): { from: string; to: string; color: string | null }[] {
   let color: string | null = null
@@ -23,7 +25,7 @@ export function wiresIn(line: string): { from: string; to: string; color: string
     color = COLORS[word.toLowerCase()]!
     return ''
   })
-  const ends = rest.split(ARROW).map((s) => s.trim())
+  const ends = rest.split(ARROW.test(rest) ? ARROW : DASH).map((s) => s.trim())
   const [from, to] = ends.length > 1 ? ends as [string, string] : pair(rest) ?? (/^(.+?)\s+to\s+(.+)$/i.exec(rest)?.slice(1) as [string, string] | undefined) ?? [rest, '']
   if (ends.length > 2) return ends.slice(1).map((end, i) => ({ from: ends[i]!, to: end, color }))
   return to.split(/\s*[,&]\s*|\s+and\s+/).map((end) => ({ from, to: end, color }))
