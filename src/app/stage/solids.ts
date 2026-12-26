@@ -45,10 +45,13 @@ function geometries(shape: Shape): THREE.BufferGeometry[] {
   }
 }
 
+/** A small file can ask for the same surface thousands of times. Ours thins an import to far fewer than this. */
+const MOST_TRIANGLES = 400_000
+
 /** The real surface, if the part has one that can be read. Otherwise the pieces it collides with are drawn. */
 function drawnSurface(display: string | undefined): THREE.BufferGeometry[] | null {
   try {
-    return display ? [surface(readGlb(fromDataUrl(display)))] : null
+    return display ? [surface(readGlb(fromDataUrl(display), MOST_TRIANGLES))] : null
   } catch {
     return null
   }

@@ -10,6 +10,7 @@ import { NumberField } from '../NumberField.tsx'
 import type { Session, State } from '../session.ts'
 import type { StageScene } from '../stage/scene.ts'
 import { fileName, readProject, writeProject } from './file.ts'
+import { findParts } from './find.ts'
 import { usePicture } from './pictures.ts'
 import { baseOn, boardOf, colorWire, instanceOf, isEmpty, portOf, renamePart, swapPart, swapsFor, type Wire } from './robot.ts'
 import { needs, seatsFor } from './seats.ts'
@@ -29,23 +30,25 @@ const portWords = (port: string) => port.replace(/([A-Z])/g, ' $1').toLowerCase(
 const chipId = (pin: string) => `chip ${pin}`
 const mm = (metres: number) => +(metres * 1000).toFixed(3)
 
-interface Props { session: Session; state: State; build: Build; scene: StageScene | null; /** What to say about keeping work, if this browser can't. */ unkept: string | null }
+interface Props { session: Session; state: State; build: Build; scene: StageScene | null; /** What to say about keeping work, if this browser can't. */ unkept: string | null; /** Opens the sketch. */ onSketch: () => void }
 
-export function BuildPanel({ session, state, build, scene, unkept }: Props) {
+export function BuildPanel({ session, state, build, scene, unkept, onSketch }: Props) {
   const { robot, library } = state
   return (
     <section className="builder" aria-label="Build" onFocus={(e) => (lastFocus = e.target)}>
-      <Head session={session} state={state} />
+      <Head session={session} state={state} onSketch={onSketch} />
       {unkept && <p className="step-warning" role="status">{unkept}</p>}
       {!build.movable && <p className="builder-note">The robot isn’t at the start, so it can’t be dragged about. <button type="button" className="link" onClick={() => session.restart()}>Back to start</button></p>}
       {build.problem && <p className="import-error" role="alert">{/[.?!]$/.test(build.problem) ? build.problem : `${build.problem}.`}</p>}
-      <Problems build={build} scene={scene} wired={robot.wires.length > 0} />
-      <Drawer session={session} state={state} build={build} scene={scene} />
+      <Problems state={state} build={build} scene={scene} />
+      {boardOf(robot, library) && !state.uploaded && <p className="builder-note">There’s no program on the chip yet, so nothing will move. <button type="button" className="link" onClick={onSketch}>Write one</button></p>}
+      <Drawer key={state.example.id} session={session} state={state} build={build} scene={scene} />
       <div className="builder-below">
-        {build.from && <Joining key={build.from} state={state} build={build} from={build.from} />}
         {build.wire ? <WireFields key={`${build.wire.from} ${build.wire.to}`} session={session} state={state} build={build} wire={build.wire} />
           : build.picked ? <PartFields key={build.picked} state={state} build={build} scene={scene} instance={build.picked} library={library} />
           : <OnRobot state={state} build={build} />}
+        {/* Last, so starting a wire doesn't move the pins it could go to. */}
+        {build.from && <Joining key={build.from} state={state} build={build} from={build.from} />}
       </div>
     </section>
   )
@@ -63,7 +66,7 @@ function useFocusLeft<T extends HTMLElement>() {
   return ref
 }
 
-function Head({ session, state }: { session: Session; state: State }) {
+function Head({ session, state, onSketch }: { session: Session; state: State; onSketch: () => void }) {
   const { robot, task, example } = state
   const [problem, setProblem] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -76,6 +79,11 @@ function Head({ session, state }: { session: Session; state: State }) {
   const open = async (file: File | undefined) => {
     if (!file) return
     try {
+      if (/\.(ino|cpp)$/i.test(file.name)) {
+        if (file.size > 1_000_000) throw new Error('That sketch is too big to fit on any board')
+        session.openSketch((await file.text()).replaceAll('\r\n', '\n'))
+        return onSketch()
+      }
       await session.openProject(readProject(await file.text()))
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e))
@@ -89,8 +97,8 @@ function Head({ session, state }: { session: Session; state: State }) {
         <button type="button" disabled={!state.canUndo} onClick={() => session.undo()} title="Ctrl+Z">Undo</button>
         <button type="button" disabled={!state.canRedo} onClick={() => session.redo()} title="Ctrl+Shift+Z">Redo</button>
         <button type="button" disabled={isEmpty(robot)} onClick={save}>Save to a file</button>
-        <button type="button" onClick={() => picker.current!.click()}>Open a file</button>
-        <input ref={picker} type="file" accept=".json,application/json" hidden onChange={(e) => {
+        <button type="button" title="A robot saved from here, or an Arduino sketch (.ino) for this one" onClick={() => picker.current!.click()}>Open a file</button>
+        <input ref={picker} type="file" accept=".json,application/json,.ino,.cpp" hidden onChange={(e) => {
           void open(e.target.files?.[0])
           // So the same file can be opened again.
           e.target.value = ''
@@ -109,8 +117,22 @@ function Head({ session, state }: { session: Session; state: State }) {
   )
 }
 
-function Problems({ build, scene, wired }: { build: Build; scene: StageScene | null; wired: boolean }) {
-  if (!build.problems.length) return wired ? <p className="builder-ok">The wiring check found nothing wrong.</p> : null
+/** What the wiring check has to say, read out as it changes. */
+function Problems({ state: { robot, library }, build, scene }: { state: State; build: Build; scene: StageScene | null }) {
+  const { problems, bare } = build
+  const list = new Intl.ListFormat('en')
+  const names = bare.map((i) => nameOf(robot, library, i))
+  const waiting = names.length > 0 && <p className="builder-note">Not wired yet: {list.format(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names)}.</p>
+  return (
+    <div className="builder-check" role="status">
+      {problems.length > 0 && <Wrong build={build} scene={scene} />}
+      {robot.wires.length > 0 && !problems.length && !bare.length && <p className="builder-ok">No wiring mistakes found. It looks for the common ones, so check a real robot yourself too.</p>}
+      {robot.wires.length > 0 && waiting}
+    </div>
+  )
+}
+
+function Wrong({ build, scene }: { build: Build; scene: StageScene | null }) {
   return (
     <section className="builder-problems" aria-label="Before you run it">
       <h2>Before you run it</h2>
@@ -135,11 +157,9 @@ function Drawer({ session, state, build, scene }: { session: Session; state: Sta
   /** Why a part can't go on now, for the ones that can't. */
   const stuck = useMemo(() => new Map(isEmpty(robot) ? [] : all.flatMap((p): [string, string][] => {
     if (p.category === 'board' && boardOf(robot, library)) return [[p.id, 'One board so far']]
-    return seatsFor(robot, library, p, null).length ? [] : [[p.id, needs(p, library)]]
+    return seatsFor(robot, library, p, null).length ? [] : [[p.id, needs(robot, library, p)]]
   })), [robot, library, all])
-  const words = search.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean)
-  // From the start of a word, or "tt" would find every little thing.
-  const found = all.filter((p) => words.every((w) => ` ${p.name} ${p.summary} ${p.category} ${p.id}`.toLowerCase().split(/[^a-z0-9.]+/).some((has) => has.startsWith(w))))
+  const found = findParts(all, search)
   const own = found.filter((p) => !LIBRARY.has(p.id))
   const sorted: [string, PartFile[]][] = [
     ['Yours', own],
@@ -163,6 +183,7 @@ function Drawer({ session, state, build, scene }: { session: Session; state: Sta
           {/* The bench and the drawer aren't on the screen together here, so there's nowhere to drag to. */}
           <span className="by-touch"> Tap a part and it goes in the best free place. Building is easier on a bigger screen.</span>
         </p>
+        <p className="drawer-added" role="status">{build.added && <>{build.added} <button type="button" className="link" onClick={() => document.querySelector('.stage')?.scrollIntoView({ block: 'start' })}>Show me</button></>}</p>
       </div>
       <div className="drawer-parts">
         {groups.map(([name, parts]) => (
@@ -293,7 +314,7 @@ function PartFields({ state, build, scene, instance, library }: { state: State; 
   const others = branch(robot, instance).size - 1
   const wires = robot.wires.map((w, i) => ({ w, color: colors[i]! })).filter(({ w }) => instanceOf(w.from) === instance || instanceOf(w.to) === instance)
   const colorAt = (ref: string) => wires.find(({ w }) => w.from === ref || w.to === ref)?.color
-  const slide = (k: 0 | 1, v: number) => build.move(instance, { ...spot!, offset: spot!.offset.map((o, i) => (i === k ? v / 1000 : o)) as [number, number] }, `slide ${instance}`)
+  const slide = (k: 0 | 1, v: number) => build.move(instance, { ...spot!, offset: spot!.offset.map((o, i) => (i === k ? v / 1000 : o)) as [number, number] }, `slide ${instance} ${k}`)
   const turn = (degrees: number, merge?: string) => build.move(instance, { ...spot!, turn: ((degrees % 360) + 360) % 360 }, merge)
   const focus = useFocusLeft<HTMLHeadingElement>()
   return (
@@ -342,7 +363,7 @@ function PartFields({ state, build, scene, instance, library }: { state: State; 
       </>}
       <details><summary>About this part</summary><p>{part.summary}</p><Facts part={part} /></details>
       <div className="piece-actions">
-        {spot && (part.category === 'structure' || part.category === 'custom') && <button type="button" className="link" title="The robot stands at the start on this part, and everything else hangs from it" onClick={() => build.change((r) => baseOn(r, library, instance))}>Hang everything from this</button>}
+        {spot && (part.category === 'structure' || part.category === 'custom') && <button type="button" className="link" title="The robot stands the way up this part does, and it stays put while the others move" onClick={() => build.change((r) => baseOn(r, library, instance))}>Make this the base</button>}
         <button type="button" onClick={() => build.remove(instance)}>{!spot && others ? 'Clear the bench' : others ? `Take it off, with the ${others === 1 ? 'part' : `${others} parts`} on it` : 'Take it off'}</button>
       </div>
     </div>
@@ -364,7 +385,7 @@ function WireFields({ session, state, build, wire }: { session: Session; state: 
         <button type="button" className="plain" aria-label="Close" onClick={() => build.pickWire(null)}>×</button>
       </header>
       <p>From {end(wire.from)} to {end(wire.to)}.</p>
-      <p className="volts">{volts === null ? 'Run the robot to see its voltage.' : Number.isNaN(volts) ? 'Nothing is driving it now.' : <>It’s at <strong>{volts.toFixed(2)} V</strong>{state.time === 0 && ' at the start'}.</>}</p>
+      <p className="volts">{volts === null ? 'Run the robot to see its voltage.' : Number.isNaN(volts) ? 'Nothing is driving it now.' : <>It’s at <strong>{(Math.abs(volts) < 0.005 ? 0 : volts).toFixed(2)} V</strong>{state.time === 0 && ' at the start'}.</>}</p>
       <div className="swatches" role="group" aria-label="Colour">
         <button type="button" aria-pressed={!wire.color} onClick={() => session.setRobot(colorWire(robot, wire, null))}>By what it carries</button>
         {COLORS.map(([value, name]) => <button key={value} type="button" className="swatch" aria-label={name} title={name} aria-pressed={wire.color === value} style={{ background: value }} data-now={color === value || undefined} onClick={() => session.setRobot(colorWire(robot, wire, value))} />)}

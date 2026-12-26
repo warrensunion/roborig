@@ -154,7 +154,8 @@ export class Cable {
 /** Every wire on the robot. They go about with its first body, so driving moves them all at once. */
 export class Wires {
   readonly group = new THREE.Group()
-  readonly cables: { wire: Wire; cable: Cable; ends: [End, End] }[]
+  /** `nth` is its place among the robot's wires: one to a pin that isn't drawn has no cable. */
+  readonly cables: { wire: Wire; nth: number; cable: Cable; ends: [End, End] }[]
   private readonly root: THREE.Object3D | null
   private readonly bodies: ReadonlyMap<string, THREE.Object3D>
 
@@ -163,7 +164,7 @@ export class Wires {
     this.bodies = bodies
     this.cables = assembly.robot.wires.flatMap((wire, i) => {
       const [a, b] = [endAt(assembly, wire.from), endAt(assembly, wire.to)]
-      return a && b ? [{ wire, cable: new Cable(colors[i]!, i), ends: [a, b] as [End, End] }] : []
+      return a && b ? [{ wire, nth: i, cable: new Cable(colors[i]!, i), ends: [a, b] as [End, End] }] : []
     })
     for (const { cable } of this.cables) this.group.add(cable.group)
     this.update()
@@ -193,7 +194,7 @@ export class Wires {
   }
 
   choose(chosen: Wire | null, colors: readonly string[]): void {
-    this.cables.forEach(({ wire, cable }, i) => cable.look(colors[i]!, chosen !== null && wire.from === chosen.from && wire.to === chosen.to))
+    this.cables.forEach(({ wire, nth, cable }) => cable.look(colors[nth]!, chosen !== null && wire.from === chosen.from && wire.to === chosen.to))
   }
 
   dispose(): void {

@@ -30,7 +30,13 @@ button.primary { background: var(--mat); border-color: var(--mat); color: #fff; 
 button.primary:hover:not(:disabled) { background: var(--mat-dark); }
 button.sure { background: var(--fault); border-color: var(--fault); color: #fff; }
 button.plain { width: 26px; height: 26px; padding: 0; border: 0; background: none; font-size: 18px; line-height: 1; color: var(--soft); }
-:focus-visible { outline: 2px solid var(--motor); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--mat); outline-offset: 2px; }
+/* A light edge as well, for the green of the mat. */
+.stage :focus-visible { box-shadow: 0 0 0 2px #fff; }
+.stage-view canvas:focus-visible { outline-offset: -3px; box-shadow: inset 0 0 0 5px #fff; }
+.broken { max-width: 60ch; margin: 12vh auto; padding: 0 20px; }
+.broken h1 { margin-bottom: 10px; font-size: 21px; color: var(--mat); }
+.broken ul { margin-top: 8px; }
 a { color: var(--mat); text-underline-offset: 2px; }
 
 .app { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 33vw, 560px); height: 100%; }
@@ -48,14 +54,12 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .stage-view canvas { display: block; touch-action: none; cursor: grab; }
 .stage-view canvas:active { cursor: grabbing; }
 
-.masthead { position: absolute; top: 14px; left: 18px; max-width: calc(100% - 36px); display: flex; align-items: center; gap: 18px; }
+/* On a card, because the mat can be right behind it. */
+.masthead { position: absolute; top: 8px; left: 10px; max-width: calc(100% - 20px); padding: 5px 8px 5px 10px; border-radius: 8px; background: var(--card); display: flex; align-items: center; gap: 18px; }
 .masthead h1, .space h1 { font-size: 21px; font-weight: 780; font-stretch: 118%; letter-spacing: -0.02em; color: var(--mat); }
 .masthead nav { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .masthead nav button { height: 30px; border-color: transparent; background: none; color: var(--soft); }
-/* The mat can be right behind it when the view is close in. */
-.masthead[data-close] { top: 8px; left: 10px; max-width: calc(100% - 20px); padding: 5px 8px 5px 10px; border-radius: 8px; background: var(--card); }
 .masthead .over { flex: none; height: 30px; border-color: transparent; background: none; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
-.masthead .sure { flex: none; height: 30px; }
 .masthead nav button[aria-current] { background: #fff; color: var(--ink); }
 
 .mine { position: relative; flex: none; display: flex; gap: 2px; }
@@ -76,7 +80,7 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .asking div { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .card { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 13px 15px; }
-.goals { top: 60px; left: 18px; width: 272px; }
+.goals { top: 60px; left: 10px; width: 272px; }
 .goals h2 { font-size: 15px; text-wrap: balance; }
 .goals .stand-in { margin-top: 5px; font-size: 13px; color: var(--soft); }
 .goals ul { list-style: none; padding: 0; margin-top: 9px; display: grid; gap: 5px; }
@@ -114,6 +118,7 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .run { min-width: 104px; }
 .clock { font: 560 15px var(--mono); font-stretch: 85%; min-width: 86px; text-align: right; margin-right: 8px; }
 .segments { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.segments button:focus-visible { outline-offset: -3px; }
 .segments button { border: 0; border-radius: 0; height: 30px; padding: 0 10px; background: #fff; font-weight: 500; }
 .segments button[aria-pressed='true'] { background: #cfdcd8; }
 .speed { color: var(--soft); font-variant-numeric: tabular-nums; margin-left: 4px; }
@@ -174,8 +179,13 @@ a { color: var(--mat); text-underline-offset: 2px; }
 /* The example names no longer fit beside the title, so they get their own line. */
 @media (max-width: 520px) {
   .masthead { flex-wrap: wrap; row-gap: 8px; }
-  .masthead nav { order: 1; flex: 1 1 200px; margin-left: -13px; }
-  .masthead > .over, .masthead > .sure { order: 2; }
+  .masthead nav { order: 1; flex: 1 1 200px; margin-left: -6px; }
+  /* As wide as the card, or it would run off the side. */
+  .mine { position: static; }
+  .mine ul { top: 44px; right: 8px; left: 8px; min-width: 0; }
+  .tabs { padding: 8px 8px 0; gap: 0; }
+  .tabs button { flex: 1 1 auto; padding: 0 6px; }
+  .masthead > .over { order: 2; }
   /* Wide and short, so the robot still shows under it. */
   .goals { top: 92px; left: 10px; width: calc(100% - 20px); }
   .goals h2 { font-size: 13px; }

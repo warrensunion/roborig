@@ -16,9 +16,12 @@ import { Sure } from './Sure.tsx'
 import { standIns } from './world/things.ts'
 
 const RATES = [0.1, 0.25, 1]
+/** Right and up. */
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
 const TABS = PANELS.map((p) => ({ ...p, Body: lazy(p.load) }))
 
 const FULL = 'This browser has no room to keep any more of your work. Save your robot to a file.'
+const LOST = 'The robots kept in this browser couldn’t be opened. They’re still there, but nothing you do now is kept, so save your robot to a file.'
 const FORGETS = 'This browser won’t keep your work after you close the page. Save your robot to a file.'
 
 export function App() {
@@ -31,7 +34,14 @@ export function App() {
     void openMemory(() => setUnkept(FULL)).then((memory) => {
       if (gone) return
       if (!memory) setUnkept(FORGETS)
-      setSession((mine = new Session(memory)))
+      try {
+        mine = new Session(memory)
+      } catch (e) {
+        console.error(e)
+        setUnkept(LOST)
+        mine = new Session()
+      }
+      setSession(mine)
     })
     addEventListener('pagehide', keep)
     document.addEventListener('visibilitychange', keep)
@@ -42,7 +52,18 @@ export function App() {
       mine?.dispose()
     }
   }, [])
-  return session && <Workbench session={session} unkept={unkept} />
+  return session && <Boundary instead={<Broken />}><Workbench session={session} unkept={unkept} /></Boundary>
+}
+
+/** Instead of an empty page. Each link starts the page again on a robot that's known to work. */
+function Broken() {
+  return (
+    <main className="broken">
+      <h1>RoboRig</h1>
+      <p role="alert">Something went wrong, and that’s our fault. Your work is still kept in this browser. Start again with one of ours:</p>
+      <ul>{EXAMPLES.map((e) => <li key={e.id}><a href={`?example=${e.id}`}>{e.name}</a></li>)}</ul>
+    </main>
+  )
 }
 
 function Workbench({ session, unkept }: { session: Session; unkept: string | null }) {
@@ -60,6 +81,12 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
   const [goTo, setGoTo] = useState<{ line: number; column: number } | null>(null)
   const building = tab === 'build'
   const board = boardOf(state.robot, state.library)
+  const names = useRef<HTMLElement>(null)
+  // On a narrow page the open one's name can be off the end.
+  useEffect(() => {
+    // In braces, because newer browsers give back a promise, which React would take for a clean-up.
+    names.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [state.example.id])
   const show = (id: string) => {
     setTab(id)
     setOpened((ids) => (ids.includes(id) ? ids : [...ids, id]))
@@ -105,12 +132,27 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
         setPicked(null)
         return
       }
-      if (e.target.closest('button, a, summary')) return
+      const view = e.target.closest('.stage-view')
+      const [x, y] = ARROWS[e.key] ?? [0, 0]
+      if ((x || y) && building && picked && build.movable && (view || e.target === document.body)) {
+        e.preventDefault()
+        build.slide(picked, y, -x, e.shiftKey)
+        return
+      }
+      if (view && scene && (x || y || '+=-_'.includes(e.key))) {
+        e.preventDefault()
+        if (x || y) scene.look(x * 0.12, -y * 0.1)
+        else scene.look(0, 0, '+='.includes(e.key) ? 0.87 : 1.15)
+        return
+      }
       if (e.code === 'Space') {
+        // It presses whatever button has the focus.
+        if (e.target.closest('button, a, summary')) return
         e.preventDefault()
         session.toggle()
       } else if (e.code === 'KeyR') session.restart()
       else if (building && e.code === 'Home') scene?.seeAll()
+      else if (building && e.code === 'KeyF' && picked) build.flip(picked)
       else if (building && e.code === 'KeyT' && picked) {
         const m = state.robot.mounts.find((m) => instanceOf(m.port) === picked)
         if (m) build.move(picked, { port: m.port.slice(picked.length + 1), to: m.to, offset: m.offset, turn: (m.turn + (e.shiftKey ? 345 : 90)) % 360 })
@@ -126,9 +168,9 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
         {covered && <div className="space" ref={setSpace}><h1>RoboRig</h1></div>}
         <div className="stage">
           <Stage session={session} picked={picked} wire={wire} building={building ? build.building : null} onPick={setPicked} onPickWire={build.tapWire} onScene={setScene} />
-          <div className="masthead" data-close={building || undefined}>
+          <div className="masthead">
             <h1>RoboRig</h1>
-            <nav aria-label="Examples">
+            <nav aria-label="Examples" ref={names}>
               {EXAMPLES.map((e) => (
                 <button key={e.id} type="button" aria-current={e.id === state.example.id ? 'page' : undefined} onClick={() => go(() => session.choose(e.id))}>{e.name}</button>
               ))}
@@ -137,11 +179,12 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
               go(() => session.newRobot())
               show('build')
             }} />
-            {session.changed && <Sure className="over" label="Start over" ask="Lose your changes?" about={`Put ${state.robot.name} back how it came`} onSure={() => go(() => session.startOver())} />}
+            {/* One button for both, so it keeps the keyboard's focus. */}
+            {(session.changed || state.canUndo) && <button type="button" className="over" title={session.changed ? 'Puts the robot, its world and its sketch back how they came. Undo brings it all back' : 'Ctrl+Z'} onClick={() => go(() => (session.changed ? session.startOver() : session.undo()))}>{session.changed ? 'Start over' : 'Undo'}</button>}
           </div>
           {(!building || !build.movable) && <Goals state={state} />}
           {building && <div className="build-help"><button type="button" onClick={() => scene?.seeAll()} title="Home">See it all</button></div>}
-          {building && isEmpty(state.robot) && <p className="bench-hint">Drag a part here to start</p>}
+          {building && isEmpty(state.robot) && <p className="bench-hint"><span className="by-mouse">Drag a part here to start</span><span className="by-touch">Tap a part below to start</span></p>}
           {picked && !building && <PartCard robot={state.robot} library={state.library} instance={picked} onSwap={(part) => session.swap(picked, part)} onClose={() => setPicked(null)} />}
           {state.asking ? <Asking session={session} state={state} onLook={(pin) => {
             session.dontRun()
@@ -158,7 +201,7 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
         <nav className="tabs" aria-label="Panels">
           {[{ id: 'build', title: 'Build' }, { id: 'firmware', title: 'Firmware' }, ...TABS].map((t) => <button key={t.id} type="button" aria-pressed={t.id === tab} onClick={() => show(t.id)}>{t.title}</button>)}
         </nav>
-        {building && <BuildPanel session={session} state={state} build={build} scene={scene} unkept={unkept} />}
+        {building && <BuildPanel session={session} state={state} build={build} scene={scene} unkept={unkept} onSketch={() => show('firmware')} />}
         {TABS.map(({ id, title, Body }) => opened.includes(id) && (
           <section key={id} className="panel" aria-label={title} hidden={id !== tab}>
             <Boundary onBroken={() => wants[id]!(false)}><Suspense fallback={<p className="panel-empty">Loading…</p>}><Body bench={session} open={id === tab} space={id === tab ? space : null} onSpace={wants[id]!} /></Suspense></Boundary>

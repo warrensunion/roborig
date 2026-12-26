@@ -10,7 +10,7 @@ import { colorsOf } from '../build/wires.ts'
 import type { Arranging } from '../panel.ts'
 import type { Loaded } from '../session.ts'
 import { Builder, type Building, type Drawn } from './building.ts'
-import { cuttingMat } from './mat.ts'
+import { cuttingMat, frontMark } from './mat.ts'
 import { Shapes } from './solids.ts'
 import { toScreen } from './snap.ts'
 import { Wires } from './wires.ts'
@@ -35,6 +35,8 @@ const FLIGHT = 420
 /** How near a wire counts as on it, in pixels. */
 const NEAR_WIRE = { mouse: 5, touch: 14 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
+/** Turns this world, with z up, into the one angles are measured in. */
+const UPRIGHT = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))
 const ease = (t: number) => 1 - (1 - t) ** 3
 
 interface Shot { position: THREE.Vector3; target: THREE.Vector3; shift: [number, number] }
@@ -56,6 +58,7 @@ export class StageScene {
   private readonly overlay = new THREE.Group()
   private readonly shapes = new Shapes()
   private readonly mat: THREE.Group
+  private readonly front: THREE.Mesh
   /** How far the bench is lowered, and how far it's going. */
   private sunk = 0
   private sinkTo = 0
@@ -70,6 +73,8 @@ export class StageScene {
   /** Something moved since the last picture. */
   private shifted = false
   private onPin = false
+  /** Whether the robot is at the start, to be built on. */
+  private waits = false
   /** Whether anything has been drawn yet. Before that there's nowhere to fly from. */
   private seen = false
   private root: THREE.Object3D | null = null
@@ -100,7 +105,7 @@ export class StageScene {
     this.renderer.toneMapping = THREE.NeutralToneMapping
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
-    this.renderer.domElement.setAttribute('aria-label', '3D view of the robot. Drag to look around.')
+    Object.assign(this.renderer.domElement, { tabIndex: 0, role: 'application', ariaLabel: '3D view of the robot. Drag, or use the arrow keys, to look around. Plus comes closer and minus goes back.' })
     host.append(this.renderer.domElement)
 
     this.renderer.setClearColor(0x000000, 0)
@@ -115,6 +120,9 @@ export class StageScene {
     this.sun.shadow.radius = 3
     this.sun.shadow.normalBias = 0.0006
     this.mat = cuttingMat(this.renderer.capabilities.getMaxAnisotropy())
+    this.front = frontMark(this.renderer.capabilities.getMaxAnisotropy())
+    this.front.visible = false
+    this.mat.add(this.front)
     this.scene.add(this.sun, this.sun.target, this.mat, this.world, this.overlay)
 
     this.camera.up.set(0, 0, 1)
@@ -223,6 +231,7 @@ export class StageScene {
     this.sonar = this.makeSonar(assembly.bodies.find((b) => b.part.model?.type === 'ultrasonic-ranger')?.name, byName)
     this.keepUp()
     this.builder?.load(this.drawn)
+    this.markFront()
     this.mark()
   }
   private lastRoot: THREE.Vector3 | null = null
@@ -269,6 +278,7 @@ export class StageScene {
     const mesh = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: '#eafff7', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }))
     mesh.position.x = 0.0128
     mesh.visible = false
+    mesh.userData.beam = true
     board.add(mesh)
     return mesh
   }
@@ -313,7 +323,11 @@ export class StageScene {
 
   /** Until it's given null, parts can be moved about and pins joined. */
   build(set: Building | null): void {
-    if (set && this.builder) return this.builder.update(set)
+    if (set) this.waits = set.movable
+    if (set && this.builder) {
+      this.markFront()
+      return this.builder.update(set)
+    }
     if (!set && !this.builder) return
     if (set) {
       this.builder = new Builder({
@@ -328,8 +342,21 @@ export class StageScene {
     // Pins are small and some parts go underneath, so the camera may come close and look up through the floor.
     this.controls.maxPolarAngle = set ? Math.PI - 0.02 : Math.PI / 2 - 0.02
     this.controls.minDistance = set ? 0.05 : 0.18
+    this.markFront()
     this.moved = false
     this.fly(() => this.start())
+  }
+  /** While building, because a bare frame looks the same both ways round. */
+  private markFront(): void {
+    const { root, front } = this
+    front.visible = !!this.builder && this.waits && !!root
+    this.dirty = true
+    if (!root || !front.visible) return
+    const ahead = new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion).setZ(0).normalize()
+    const { min, max } = this.boxOf(this.robotBodies())
+    const reach = Math.max(...[min.x, max.x].flatMap((x) => [min.y, max.y].map((y) => (x - root.position.x) * ahead.x + (y - root.position.y) * ahead.y)))
+    front.position.set(root.position.x, root.position.y, 0.0003).addScaledVector(ahead, reach + 0.06)
+    front.rotation.z = Math.atan2(ahead.y, ahead.x)
   }
   /** Picks up a part from the page, with the pointer already down on it. */
   carry(part: PartFile, e: PointerEvent): void {
@@ -358,6 +385,18 @@ export class StageScene {
       this.camera.position.copy(at).addScaledVector(way, away)
       this.shift = [0, 0]
     })
+  }
+
+  /** Goes round the robot and over it, in radians, and nearer or further by a share. For the keyboard. */
+  look(round: number, over: number, away = 1): void {
+    this.flight = null
+    this.moved = true
+    const at = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target).applyQuaternion(UPRIGHT))
+    at.theta += round
+    at.phi = Math.max(0.02, Math.min(this.controls.maxPolarAngle, at.phi + over))
+    at.radius = Math.max(this.controls.minDistance, Math.min(this.controls.maxDistance, at.radius * away))
+    this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(at).applyQuaternion(UPRIGHT.clone().invert()))
+    this.dirty = true
   }
 
   /** Puts the camera where it starts: close in while building, and otherwise back far enough to see where the robot will go. */

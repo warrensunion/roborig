@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from 'react'
 
-interface Props { onBroken: () => void; children: ReactNode }
+interface Props { onBroken?: () => void; /** Shown instead of the usual words for a tab. */ instead?: ReactNode; children: ReactNode }
 
 /** Keeps a fault in one tab from taking the whole page, and everything on the bench, with it. */
 export class Boundary extends Component<Props, { broken: boolean }> {
@@ -10,10 +10,11 @@ export class Boundary extends Component<Props, { broken: boolean }> {
   }
   override componentDidCatch(error: unknown) {
     console.error(error)
-    this.props.onBroken()
+    this.props.onBroken?.()
   }
   override render() {
     if (!this.state.broken) return this.props.children
+    if (this.props.instead) return this.props.instead
     return (
       <div className="panel-empty">
         <p role="alert">Something went wrong in this tab, and that’s our fault. The robot on the bench is fine.</p>

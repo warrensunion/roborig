@@ -69,6 +69,10 @@ export interface Ground {
 /** How far the pointer has to go before it's a drag, in pixels. */
 const DRAG = 4
 const NEAR_PIN = 13
+/** How far a mark stands off its pin, how big it is, and the room its words take, in pixels. */
+const STEM = 24
+const MARK = 20
+const WORDS = 235
 /** Pixels at the top of the view that the names of the robots cover. */
 const MASTHEAD = 56
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
@@ -103,7 +107,7 @@ const matrixOf = ({ pos, quat }: Pose) => new THREE.Matrix4().compose(new THREE.
 /** The space a piece takes, from its own middle, wherever it is now. */
 function ownBox(object: THREE.Object3D): THREE.Box3 {
   const box = new THREE.Box3()
-  for (const m of object.children) if (m instanceof THREE.Mesh) {
+  for (const m of object.children) if (m instanceof THREE.Mesh && !m.userData.beam) {
     const { geometry } = m as THREE.Mesh
     if (!geometry.boundingBox) geometry.computeBoundingBox()
     m.updateMatrix()
@@ -111,6 +115,7 @@ function ownBox(object: THREE.Object3D): THREE.Box3 {
   }
   return box
 }
+const corners = ({ min, max }: THREE.Box3) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z))
 /** How low the part in hand will reach where it's going. */
 const lowest = (c: Carried) => Math.min(...c.pieces.map(({ object, box }) => box.clone().applyMatrix4(c.goal.get(object)!).min.z))
 
@@ -154,7 +159,8 @@ export class Builder {
 
   /** Called whenever the robot is drawn afresh. Its parts may be anywhere yet, so `moved` follows. */
   load(drawn: Drawn): void {
-    if (this.drag?.kind === 'part') this.end()
+    // What was pressed may be gone.
+    if (this.drag && this.drag.kind !== 'wire') this.end()
     this.drawn = drawn
     if (this.pins) this.ground.overlay.remove(this.pins.points)
     this.pins?.dispose()
@@ -335,7 +341,7 @@ export class Builder {
     const { robot, library } = this.drawn!
     if (!inside) return c.instance ? ['Drop it on the parts to take it off', 'Esc puts it back', null] : [c.part.name, 'Drag it onto the robot', null]
     if (isEmpty(robot)) return [c.part.name, 'Everything else will hang from this', null]
-    if (!c.places.length) return [`No place for the ${c.part.name} yet`, needs(c.part, library), 'warning']
+    if (!c.places.length) return [`No place for the ${c.part.name} yet`, needs(robot, library, c.part), 'warning']
     if (!c.spot) return [c.part.name, 'It fits where the marks are', null]
     const [instance, port] = c.spot.to.split('.') as [string, string]
     const [x, y] = c.spot.offset.map((v) => Math.round(v * 1000))
@@ -408,7 +414,8 @@ export class Builder {
   private readonly onKey = (e: KeyboardEvent) => {
     const d = this.drag
     if (!d) return
-    if (e.code === 'Escape') this.cancel()
+    // Undoing while something's in the hand only puts that down.
+    if (e.code === 'Escape' || ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ')) this.cancel()
     else if (d.kind === 'part' && e.code === 'KeyT') d.turn = (d.turn + (e.shiftKey ? 345 : 90)) % 360
     else if (d.kind === 'part' && e.code === 'KeyF') d.under = !d.under
     else return
@@ -484,13 +491,27 @@ export class Builder {
   placeNotes(): void {
     if (!this.notes.childElementCount) return
     const view: Pointer = { x: 0, y: 0, camera: this.ground.camera, wide: this.ground.canvas.clientWidth, high: this.ground.canvas.clientHeight }
+    const taken: { x: number; y: number }[] = []
     for (const note of this.notes.children as Iterable<HTMLElement>) {
-      const at = this.pins?.places.find((p) => p.ref === note.dataset.pin)?.at
-      const q = at && toScreen(at, view)
+      const pin = this.pins?.places.find((p) => p.ref === note.dataset.pin)
+      const q = pin && toScreen(pin.at, view)
       note.hidden = !q?.ahead || this.drag?.kind === 'part'
-      if (q) note.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`
-      // It opens towards the middle, so it never runs off the picture.
-      if (q) note.dataset.side = q.x > view.wide / 2 ? 'left' : 'right'
+      if (!pin || !q || note.hidden) continue
+      // Out from the middle of its part, so it's off the pins next to it, and further if another mark is there.
+      const from = toScreen(pin.body.getWorldPosition(new THREE.Vector3()), view)
+      const [dx, dy] = [q.x - from.x, q.y - from.y]
+      const long = Math.hypot(dx, dy)
+      const [x, y] = long > 4 ? [dx / long, dy / long] : [0, -1]
+      let far = STEM
+      const spot = () => ({ x: q.x + x * far, y: q.y + y * far })
+      while (far < 6 * STEM && taken.some((t) => Math.hypot(t.x - spot().x, t.y - spot().y) < MARK)) far += MARK / 2
+      const at = spot()
+      taken.push(at)
+      note.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`
+      note.style.setProperty('--long', `${far.toFixed(1)}px`)
+      note.style.setProperty('--turn', `${Math.atan2(-y, -x).toFixed(3)}rad`)
+      // Its words open away from the part too, unless they'd run off the picture.
+      note.dataset.side = (x > 0 ? at.x + WORDS < view.wide : at.x < WORDS) ? 'right' : 'left'
     }
   }
 
@@ -500,24 +521,32 @@ export class Builder {
       const note = document.createElement('div')
       note.className = `pin-note ${severity}`
       note.dataset.pin = pins[0]
-      note.append(Object.assign(document.createElement('b'), { textContent: '!' }), Object.assign(document.createElement('span'), { textContent: message }))
+      note.append(document.createElement('i'), Object.assign(document.createElement('b'), { textContent: '!' }), Object.assign(document.createElement('span'), { textContent: message }))
       return note
     }))
     this.ground.redraw()
   }
 
-  /** Above the pointer, or it would cover the next pin along. A part in the hand gets it below, clear of the part. */
+  /** Above the pointer, or it would cover the next pin along. */
   private say(e: { clientX: number; clientY: number }, title: string, more: string, tone: 'warning' | null): void {
     const { x, y, wide, high } = this.at(e)
     this.tip.replaceChildren(Object.assign(document.createElement('strong'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: more }))
     this.tip.classList.toggle('warning', tone === 'warning')
     this.tip.hidden = false
     const { offsetWidth: w, offsetHeight: h } = this.tip
-    const part = this.drag?.kind === 'part'
     const above = y - h - 16
-    const below = y + 18
-    const top = part ? (below + h > high ? above : below) : above < MASTHEAD ? below : above
-    this.tip.style.transform = `translate(${Math.round(Math.max(8, Math.min(part ? x + 16 : x - w / 2, wide - w - 8)))}px, ${Math.round(Math.max(0, top))}px)`
+    let [left, top] = [x - w / 2, above < MASTHEAD ? y + 18 : above]
+    const c = this.drag
+    if (c?.kind === 'part') {
+      // Beside the part, or it would cover what's being lined up.
+      const seen = c.pieces.flatMap(({ object, box }) => corners(box).map((p) => toScreen(p.applyMatrix4(c.goal.get(object)!), this.at(e))))
+      const [min, max] = [Math.min(x, ...seen.map((p) => p.x)), Math.max(x, ...seen.map((p) => p.x))]
+      left = max + 16 + w < wide ? max + 16 : min - 16 - w
+      top = Math.min(...seen.map((p) => p.y)) - h - 12
+      if (left < 8) left = x - w / 2
+      else top = Math.min(high - h - 8, Math.max(MASTHEAD, y - h / 2))
+    }
+    this.tip.style.transform = `translate(${Math.round(Math.max(8, Math.min(left, wide - w - 8)))}px, ${Math.round(Math.max(0, top))}px)`
   }
   private hush(): void {
     this.tip.hidden = true

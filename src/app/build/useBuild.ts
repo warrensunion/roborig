@@ -1,12 +1,13 @@
 // What a person is in the middle of while building, and the changes the 3D view and the panel both make.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { checkWiring, type WiringProblem } from '../../circuits/check.ts'
+import { checkWiring, unwired, type WiringProblem } from '../../circuits/check.ts'
+import { nameOf } from '../../cad/import/mount.ts'
 import { assemble } from '../../core/assembly.ts'
 import type { PartFile, RobotFile } from '../../core/format.ts'
 import type { Session, State } from '../session.ts'
 import type { Building } from '../stage/building.ts'
-import { addPart, addWire, isEmpty, movePart, removePart, removeWire, type Spot, type Wire } from './robot.ts'
-import { bestSpot, needs } from './seats.ts'
+import { addPart, addWire, instanceOf, isEmpty, movePart, removePart, removeWire, type Spot, type Wire } from './robot.ts'
+import { bestSpot, GRID, needs, otherSide } from './seats.ts'
 import { pinName } from './wires.ts'
 
 export interface Build {
@@ -17,6 +18,10 @@ export interface Build {
   /** Why the last thing asked for couldn't be done. */
   problem: string | null
   problems: readonly WiringProblem[]
+  /** Parts that need wires and have none yet. */
+  bare: readonly string[]
+  /** What the last part added is called and sits on, for someone who can't see it from where they are. */
+  added: string | null
   /** Whether the robot is waiting at the start, where it can be changed by hand. */
   movable: boolean
   pick: (instance: string | null) => void
@@ -32,6 +37,9 @@ export interface Build {
   /** With no spot, the best free one. */
   add: (part: PartFile, spot?: Spot | null) => void
   move: (instance: string, spot: Spot, merge?: string) => void
+  slide: (instance: string, along: number, across: number, fine: boolean) => void
+  /** Puts it on the back of what it sits on. */
+  flip: (instance: string) => void
   remove: (instance: string) => void
   cut: (wire: Wire) => void
   /** Makes a change, or says why not. Changes with the same `merge` are undone together. */
@@ -40,7 +48,7 @@ export interface Build {
   building: Building
 }
 
-const NONE: readonly WiringProblem[] = []
+const NONE = { problems: [] as readonly WiringProblem[], bare: [] as readonly string[] }
 
 export function useBuild(session: Session, state: State): Build {
   const { robot, library, time, playing } = state
@@ -49,6 +57,7 @@ export function useBuild(session: Session, state: State): Build {
   const [start, setStart] = useState<string | null>(null)
   const [probed, graph] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [added, setAdded] = useState<string | null>(null)
   const movable = time === 0 && !playing
   // Any of these may have gone, by undo or by opening another robot.
   const picked = part && robot.parts[part] ? part : null
@@ -57,9 +66,10 @@ export function useBuild(session: Session, state: State): Build {
   const from = start && robot.parts[start.split('.')[0]!] ? start : null
 
   useEffect(() => setProblem(null), [robot, state.example])
-  const problems = useMemo(() => {
+  const { problems, bare } = useMemo(() => {
     try {
-      return checkWiring(assemble(robot, library))
+      const whole = assemble(robot, library)
+      return { problems: checkWiring(whole), bare: unwired(whole) }
     } catch {
       return NONE
     }
@@ -78,6 +88,7 @@ export function useBuild(session: Session, state: State): Build {
   useEffect(() => {
     pick(null)
     setStart(null)
+    setAdded(null)
     graph(null)
   }, [state.example.id, pick])
   const tapWire = useCallback((wire: Wire) => {
@@ -102,16 +113,36 @@ export function useBuild(session: Session, state: State): Build {
     const done = change((robot) => {
       const { library } = session.get()
       const at = spot ?? (isEmpty(robot) ? null : bestSpot(robot, library, part))
-      if (!at && !isEmpty(robot)) throw new Error(`There’s no free place for the ${part.name}. ${needs(part, library)}`)
+      if (!at && !isEmpty(robot)) throw new Error(`There’s no free place for the ${part.name}. ${needs(robot, library, part)}`)
       const next = addPart(robot, library, part, at)
       added = next.instance
       return next.robot
     })
-    if (done) pick(added)
+    if (!done) return
+    pick(added)
+    const { robot, library } = session.get()
+    const to = robot.mounts.find((m) => instanceOf(m.port) === added)?.to
+    setAdded(`The ${nameOf(robot, library, added)} is on the ${to ? nameOf(robot, library, instanceOf(to)) : 'bench'}.`)
   }, [session, change, pick])
   const move = useCallback((instance: string, spot: Spot, merge?: string) => {
     if (change((robot) => movePart(robot, session.get().library, instance, spot), merge)) pick(instance)
   }, [session, change, pick])
+  /** By a step of the grid along its place, or a millimetre. */
+  const slide = useCallback((instance: string, along: number, across: number, fine: boolean) => {
+    const { robot, library } = session.get()
+    const m = robot.mounts.find((m) => instanceOf(m.port) === instance)
+    const room = m && library.get(robot.parts[instanceOf(m.to)]!.part)!.ports.find((p) => `${instanceOf(m.to)}.${p.id}` === m.to)?.area
+    if (!room) return
+    const by = [along, across].map((v) => v * (fine ? 0.001 : GRID))
+    const offset = m.offset.map((o, i) => +Math.max(-room[i]!, Math.min(room[i]!, o + by[i]!)).toFixed(6)) as [number, number]
+    move(instance, { port: m.port.slice(instance.length + 1), to: m.to, offset, turn: m.turn }, `keys ${instance}`)
+  }, [session, move])
+  const flip = useCallback((instance: string) => {
+    const { robot, library } = session.get()
+    const spot = otherSide(robot, library, instance)
+    if (spot) move(instance, spot)
+    else setProblem(`There’s no other side for the ${nameOf(robot, library, instance)} to go on`)
+  }, [session, move])
   const remove = useCallback((instance: string) => {
     if (change((robot) => removePart(robot, instance))) pick(null)
   }, [change, pick])
@@ -137,7 +168,7 @@ export function useBuild(session: Session, state: State): Build {
   }, [join])
 
   const building = useMemo<Building>(() => ({ movable, from, problems, onPin: pin, onJoin: join, onAdd: add, onMove: move, onReturn: remove }), [movable, from, problems, pin, join, add, move, remove])
-  return { picked, wire, from, problem, problems, movable, pick, pickWire, tapWire, graphed, graph, pin, join, add, move, remove, cut, change, building }
+  return { picked, wire, from, problem, problems, bare, added, movable, pick, pickWire, tapWire, graphed, graph, pin, join, add, move, slide, flip, remove, cut, change, building }
 }
 
 /** Every pin on the robot, by part, for choosing one from a list. */
