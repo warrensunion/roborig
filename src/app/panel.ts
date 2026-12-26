@@ -38,7 +38,8 @@ export interface BenchState {
   readonly build: Build
   /** Which layout of the task. 0 is the one drawn, and others move things a little. */
   readonly seed: number
-  readonly phase: 'loading' | 'ready' | 'failed'
+  /** Empty until there's a part on the bench. */
+  readonly phase: 'loading' | 'ready' | 'failed' | 'empty'
   readonly playing: boolean
   readonly time: number
   /** Null until the current run has something to say. */
