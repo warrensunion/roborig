@@ -69,6 +69,8 @@ export interface Ground {
 /** How far the pointer has to go before it's a drag, in pixels. */
 const DRAG = 4
 const NEAR_PIN = 13
+/** Pixels at the top of the view that the names of the robots cover. */
+const MASTHEAD = 56
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 interface Carried {
@@ -504,12 +506,18 @@ export class Builder {
     this.ground.redraw()
   }
 
+  /** Above the pointer, or it would cover the next pin along. A part in the hand gets it below, clear of the part. */
   private say(e: { clientX: number; clientY: number }, title: string, more: string, tone: 'warning' | null): void {
     const { x, y, wide, high } = this.at(e)
     this.tip.replaceChildren(Object.assign(document.createElement('strong'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: more }))
     this.tip.classList.toggle('warning', tone === 'warning')
     this.tip.hidden = false
-    this.tip.style.transform = `translate(${Math.round(Math.max(0, Math.min(x + 16, wide - this.tip.offsetWidth - 8)))}px, ${Math.round(y + 18 + this.tip.offsetHeight > high ? y - this.tip.offsetHeight - 12 : Math.max(0, y + 18))}px)`
+    const { offsetWidth: w, offsetHeight: h } = this.tip
+    const part = this.drag?.kind === 'part'
+    const above = y - h - 16
+    const below = y + 18
+    const top = part ? (below + h > high ? above : below) : above < MASTHEAD ? below : above
+    this.tip.style.transform = `translate(${Math.round(Math.max(8, Math.min(part ? x + 16 : x - w / 2, wide - w - 8)))}px, ${Math.round(Math.max(0, top))}px)`
   }
   private hush(): void {
     this.tip.hidden = true

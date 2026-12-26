@@ -1,9 +1,11 @@
 // Live graphs, stacked like a logic analyser with one shared time axis.
 import { useEffect, useMemo, useRef } from 'react'
+import { nameOf } from '../cad/import/mount.ts'
 import type { PartLibrary } from '../core/assembly.ts'
 import type { RobotFile } from '../core/format.ts'
 import type { ProbeInfo } from '../sim/protocol.ts'
 import { SAMPLE_SECONDS } from '../sim/protocol.ts'
+import { instanceOf, portOf } from './build/robot.ts'
 import { pinName } from './build/wires.ts'
 import type { Session, State } from './session.ts'
 import type { Traces } from './traces.ts'
@@ -33,7 +35,7 @@ function lanesFor(traces: Traces, robot: RobotFile, library: PartLibrary, pin: s
     lane.range = [Math.min(lane.range[0], probe.range[0]), Math.max(lane.range[1], probe.range[1])]
     // Servos and plain motors together are all motors.
     if (!probe.label.startsWith('Servo')) lane.label = probe.label
-    lane.traces.push({ index, probe, color: '', name: robot.parts[instance]?.label ?? instance })
+    lane.traces.push({ index, probe, color: '', name: robot.parts[instance] ? nameOf(robot, library, instance) : instance })
     lanes.set(key, lane)
   })
   // Four readings take two lines under the heading.
@@ -194,7 +196,7 @@ export function Scope({ session, state, wire, onStop }: { session: Session; stat
       <ul className="lanes" style={{ paddingBottom: AXIS, gridTemplateRows: lanes.map((l) => `minmax(0, ${l.share}fr)`).join(' ') }}>
         {lanes.map((lane) => (
           <li key={lane.key}>
-            <span className="lane-name">{heading(lane)}</span>
+            <span className="lane-name" title={lane.key === WIRE ? lane.label : undefined}>{lane.key === WIRE ? `${portOf(wire!)}, ${nameOf(robot, library, instanceOf(wire!))}` : heading(lane)}</span>
             {lane.key === WIRE && <button type="button" className="plain" aria-label={`Stop graphing ${lane.label}`} title="Stop graphing this wire" onClick={onStop}>×</button>}
             {lane.traces.map((t) => (
               <span key={t.probe.id} className="lane-value" title={t.name} style={{ color: t.color }}>

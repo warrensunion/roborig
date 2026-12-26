@@ -26,6 +26,7 @@ const COLORS = [[CARRIES.ground, 'Black'], [CARRIES.supply, 'Red'], [CARRIES.boa
 const DRAG = 4
 
 const portWords = (port: string) => port.replace(/([A-Z])/g, ' $1').toLowerCase()
+const chipId = (pin: string) => `chip ${pin}`
 const mm = (metres: number) => +(metres * 1000).toFixed(3)
 
 interface Props { session: Session; state: State; build: Build; scene: StageScene | null; /** What to say about keeping work, if this browser can't. */ unkept: string | null }
@@ -33,7 +34,7 @@ interface Props { session: Session; state: State; build: Build; scene: StageScen
 export function BuildPanel({ session, state, build, scene, unkept }: Props) {
   const { robot, library } = state
   return (
-    <section className="builder" aria-label="Build">
+    <section className="builder" aria-label="Build" onFocus={(e) => (lastFocus = e.target)}>
       <Head session={session} state={state} />
       {unkept && <p className="step-warning" role="status">{unkept}</p>}
       {!build.movable && <p className="builder-note">The robot isn’t at the start, so it can’t be dragged about. <button type="button" className="link" onClick={() => session.restart()}>Back to start</button></p>}
@@ -41,7 +42,7 @@ export function BuildPanel({ session, state, build, scene, unkept }: Props) {
       <Problems build={build} scene={scene} wired={robot.wires.length > 0} />
       <Drawer session={session} state={state} build={build} scene={scene} />
       <div className="builder-below">
-        {build.from && <Joining state={state} build={build} from={build.from} />}
+        {build.from && <Joining key={build.from} state={state} build={build} from={build.from} />}
         {build.wire ? <WireFields key={`${build.wire.from} ${build.wire.to}`} session={session} state={state} build={build} wire={build.wire} />
           : build.picked ? <PartFields key={build.picked} state={state} build={build} scene={scene} instance={build.picked} library={library} />
           : <OnRobot state={state} build={build} />}
@@ -50,11 +51,14 @@ export function BuildPanel({ session, state, build, scene, unkept }: Props) {
   )
 }
 
+/** What had the keyboard's focus last in this panel. */
+let lastFocus: Element | null = null
+
 /** Takes the keyboard's focus if the button it was on has just gone, so the next Tab carries on from here. */
 function useFocusLeft<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
+    if (document.activeElement === document.body && lastFocus && !lastFocus.isConnected) ref.current?.focus({ preventScroll: true })
   }, [])
   return ref
 }
@@ -153,7 +157,7 @@ function Drawer({ session, state, build, scene }: { session: Session; state: Sta
   return (
     <section className="drawer" aria-label="Parts">
       <div className="drawer-search">
-        <input type="search" placeholder="Search parts" aria-label="Search parts" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input id="find-part" type="search" aria-keyshortcuts="/" title="Press / to come back here" placeholder="Search parts" aria-label="Search parts" value={search} onChange={(e) => setSearch(e.target.value)} />
         <p>{isEmpty(robot) ? 'Start with a frame. Everything else hangs from the first part.' : 'Drag a part onto the robot, or click it to put it in the best free place.'}</p>
       </div>
       <div className="drawer-parts">
@@ -209,18 +213,36 @@ function Card({ part, stuck, onAdd, onCarry }: { part: PartFile; stuck: string |
 
 /** Shown while a wire has one end in the hand. */
 function Joining({ state, build, from }: { state: State; build: Build; from: string }) {
+  // Joined by the button, because the arrow keys choose every pin they pass.
+  const [to, setTo] = useState('')
+  const onto = to && nameOf(state.robot, state.library, instanceOf(to))
+  // Back to the pin it started at, where the part's other pins are one Tab away.
+  useEffect(() => () => {
+    if (document.activeElement === document.body) document.getElementById(chipId(from))?.focus()
+  }, [from])
+  const join = () => {
+    if (to && build.join(from, to) && document.getElementById(chipId(from))) build.pick(instanceOf(from))
+  }
   return (
-    <div className="joining" role="status">
-      <label className="choice"><span>Wire from <strong>{pinName(state.robot, state.library, from)}</strong> to</span>
-        <select autoFocus value="" onChange={(e) => build.join(from, e.target.value)}>
+    <form className="joining" onSubmit={(e) => {
+      e.preventDefault()
+      join()
+    }}>
+      <label className="choice"><span>Wire from <strong>{pinName(state.robot, state.library, from)}</strong> to{onto && <> <strong>{onto}</strong></>}</span>
+        <select autoFocus value={to} onChange={(e) => setTo(e.target.value)} onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !to) return
+          e.preventDefault()
+          join()
+        }}>
           <option value="" disabled>Click a pin, or choose…</option>
           {pinsOf(state, from).map(({ instance, pins }) => (
             <optgroup key={instance} label={nameOf(state.robot, state.library, instance)}>{pins.map((p) => <option key={p.ref} value={p.ref}>{portOf(p.ref)}</option>)}</optgroup>
           ))}
         </select>
       </label>
+      <button type="submit" disabled={!to}>Join</button>
       <button type="button" onClick={() => build.pin(null)}>Stop</button>
-    </div>
+    </form>
   )
 }
 
@@ -240,7 +262,7 @@ function OnRobot({ state, build }: { state: State; build: Build }) {
       {robot.wires.length > 0 && (
         <details>
           <summary>{robot.wires.length} {robot.wires.length === 1 ? 'wire' : 'wires'}</summary>
-          <ul className="wire-list">{robot.wires.map((w, i) => <li key={`${w.from} ${w.to}`}><WireRow state={state} wire={w} color={colors[i]!} onPick={() => build.pickWire(w)} /></li>)}</ul>
+          <ul className="wire-list">{robot.wires.map((w, i) => <li key={`${w.from} ${w.to}`}><WireRow state={state} wire={w} color={colors[i]!} onPick={() => build.tapWire(w)} /></li>)}</ul>
         </details>
       )}
     </>
@@ -309,10 +331,10 @@ function PartFields({ state, build, scene, instance, library }: { state: State; 
           {part.pins.map((p) => {
             const ref = `${instance}.${p.id}`
             const wrong = build.problems.find((x) => x.pins.includes(ref))
-            return <button key={p.id} type="button" aria-pressed={build.from === ref} data-wrong={wrong?.severity} title={wrong?.message ?? (build.from && build.from !== ref ? 'End the wire here' : 'Start a wire here')} onClick={() => build.pin(ref)}><i style={{ background: colorAt(ref) ?? 'transparent' }} />{p.id}</button>
+            return <button key={p.id} id={chipId(ref)} type="button" aria-pressed={build.from === ref} data-wrong={wrong?.severity} title={wrong?.message ?? (build.from && build.from !== ref ? 'End the wire here' : 'Start a wire here')} onClick={() => build.pin(ref)}><i style={{ background: colorAt(ref) ?? 'transparent' }} />{p.id}</button>
           })}
         </div>
-        {wires.length > 0 && <ul className="wire-list">{wires.map(({ w, color }) => <li key={`${w.from} ${w.to}`}><WireRow state={state} wire={w} color={color} onPick={() => build.pickWire(w)} /></li>)}</ul>}
+        {wires.length > 0 && <ul className="wire-list">{wires.map(({ w, color }) => <li key={`${w.from} ${w.to}`}><WireRow state={state} wire={w} color={color} onPick={() => build.tapWire(w)} /></li>)}</ul>}
       </>}
       <details><summary>About this part</summary><p>{part.summary}</p><Facts part={part} /></details>
       <div className="piece-actions">
@@ -328,6 +350,7 @@ function WireFields({ session, state, build, wire }: { session: Session; state: 
   const color = colorsOf(robot, library)[robot.wires.indexOf(wire)]
   const channel = traces.wire(wire.from)
   const volts = channel < 0 ? null : traces.latest(channel)
+  const graphed = build.graphed === wire.from || build.graphed === wire.to
   const end = (ref: string) => <button type="button" className="link" onClick={() => build.pick(instanceOf(ref))}>{pinName(robot, library, ref)}</button>
   const focus = useFocusLeft<HTMLHeadingElement>()
   return (
@@ -342,7 +365,10 @@ function WireFields({ session, state, build, wire }: { session: Session; state: 
         <button type="button" aria-pressed={!wire.color} onClick={() => session.setRobot(colorWire(robot, wire, null))}>By what it carries</button>
         {COLORS.map(([value, name]) => <button key={value} type="button" className="swatch" aria-label={name} title={name} aria-pressed={wire.color === value} style={{ background: value }} data-now={color === value || undefined} onClick={() => session.setRobot(colorWire(robot, wire, value))} />)}
       </div>
-      <div className="piece-actions"><button type="button" onClick={() => build.cut(wire)}>Take it out</button></div>
+      <div className="piece-actions">
+        <button type="button" onClick={() => build.graph(graphed ? null : wire.from)}>{graphed ? 'Stop graphing it' : 'Graph its voltage'}</button>
+        <button type="button" onClick={() => build.cut(wire)}>Take it out</button>
+      </div>
     </div>
   )
 }

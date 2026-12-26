@@ -413,7 +413,7 @@ export class Session implements BenchApi {
   /** Whether anything about the example is different from how it came. */
   get changed(): boolean {
     const { example, robot, task, sketch } = this.state
-    return robot !== example.robot || task !== example.task || sketch !== example.sketch
+    return !same(robot, example.robot) || !same(task, example.task) || sketch !== example.sketch
   }
   startOver(): void {
     this.place(this.state.example)
@@ -500,6 +500,9 @@ export class Session implements BenchApi {
   }
 }
 
+/** One that was kept and came back is a copy. */
+const same = (a: object, b: object) => a === b || JSON.stringify(a) === JSON.stringify(b)
+
 interface Compiled { build: Build; hex?: string }
 const failed = (message: string, diagnostics: Diagnostic[] = []): Compiled => ({ build: { state: 'failed', message, diagnostics } })
 
@@ -510,7 +513,7 @@ async function compiled(source: string): Promise<Compiled> {
     if (!isJson) return failed('There is no compiler here. Run RoboRig on your own computer to change the code.')
     const result = await response.json()
     if (!response.ok) return failed(result.error)
-    if (!result.ok) return failed(`${result.diagnostics.length === 1 ? 'One error' : `${result.diagnostics.length} errors`}. The robot still has the last program that worked.`, result.diagnostics)
+    if (!result.ok) return failed(`${result.diagnostics.length === 1 ? 'One error' : `${result.diagnostics.length} errors`}.`, result.diagnostics)
     return { build: { state: 'built', flashBytes: result.flashBytes, ramBytes: result.ramBytes }, hex: result.hex }
   } catch {
     return failed('Could not reach the compiler. Is the RoboRig server still running?')

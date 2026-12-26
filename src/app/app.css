@@ -64,7 +64,7 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .mine > button[aria-current] { background: #fff; color: var(--ink); }
 .mine ul { z-index: 2; top: 36px; left: 0; min-width: 250px; max-height: 50vh; padding: 5px; background: #fff; list-style: none; overflow: auto; }
 .mine li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.mine li button { height: 34px; padding: 0 10px; border-color: transparent; background: none; }
+.mine li button:not(.sure) { height: 34px; padding: 0 10px; border-color: transparent; background: none; }
 .mine li > button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .mine li > button[aria-current] { color: var(--mat); font-weight: 650; }
 .mine li .over { color: var(--soft); font-size: 13px; font-weight: 400; }
@@ -90,7 +90,7 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .verdict.passed strong { color: var(--ok); }
 .verdict.failed strong { color: var(--fault); }
 
-.part-card { top: 14px; right: 14px; width: 300px; max-height: calc(100% - 28px); overflow: auto; font-size: 13px; }
+.part-card { top: 60px; right: 14px; width: 300px; max-height: calc(100% - 74px); overflow: auto; font-size: 13px; }
 .part-card header { display: flex; justify-content: space-between; align-items: center; margin-top: -4px; }
 .part-card h2 { font-size: 15px; }
 .part-card .part-name { color: var(--soft); }
@@ -129,6 +129,7 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .lanes li { position: relative; display: grid; align-content: center; grid-template-columns: 1fr 1fr; padding: 0 10px 0 18px; border-bottom: 1px solid var(--line); overflow: hidden; }
 .lanes .plain { position: absolute; top: 2px; right: 4px; width: 22px; height: 22px; font-size: 15px; }
 .lane-name { grid-column: 1 / -1; font-size: 12px; color: var(--soft); line-height: 1.35; }
+.lanes li:has(.plain) .lane-name { padding-right: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lane-value { font: 560 11.5px/1.35 var(--mono); font-stretch: 75%; white-space: nowrap; }
 .lane-value:only-of-type, .lane-value:nth-child(2):last-child { grid-column: 1 / -1; }
 

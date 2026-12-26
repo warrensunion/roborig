@@ -1,8 +1,8 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Boundary } from './Boundary.tsx'
 import { BuildPanel } from './build/BuildPanel.tsx'
 import { openMemory } from './build/keep.ts'
-import { boardOf, instanceOf, isEmpty, type Wire } from './build/robot.ts'
+import { boardOf, instanceOf, isEmpty } from './build/robot.ts'
 import { useBuild } from './build/useBuild.ts'
 import { Editor } from './Editor.tsx'
 import { EXAMPLES } from './examples.ts'
@@ -48,10 +48,8 @@ export function App() {
 function Workbench({ session, unkept }: { session: Session; unkept: string | null }) {
   const state = useSyncExternalStore(session.subscribe, session.get)
   const build = useBuild(session, state)
-  const { picked, pick: setPicked, wire, pickWire } = build
+  const { picked, pick: setPicked, wire } = build
   const [scene, setScene] = useState<StageScene | null>(null)
-  /** A pin whose voltage is on the graph. It stays there whatever else is chosen. */
-  const [probed, setProbed] = useState<string | null>(null)
   const [tab, setTab] = useState(() => (session.get().example.id.startsWith('my-') ? 'build' : 'firmware'))
   /** A panel loads when first opened, then stays, so its work isn't lost by looking elsewhere. */
   const [opened, setOpened] = useState<string[]>([])
@@ -62,11 +60,6 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
   const [goTo, setGoTo] = useState<{ line: number; column: number } | null>(null)
   const building = tab === 'build'
   const board = boardOf(state.robot, state.library)
-  const tapWire = useCallback((wire: Wire) => {
-    pickWire(wire)
-    setProbed(wire.from)
-  }, [pickWire])
-  const graphed = probed && state.robot.wires.some((w) => w.from === probed || w.to === probed) ? probed : null
   const show = (id: string) => {
     setTab(id)
     setOpened((ids) => (ids.includes(id) ? ids : [...ids, id]))
@@ -81,8 +74,10 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
     const onKey = (e: KeyboardEvent) => {
       // Keys belong to whatever covers the bench.
       if (covered || !(e.target instanceof Element)) return
-      const typing = e.target.closest('input, select, textarea, [contenteditable]')
-      if ((e.ctrlKey || e.metaKey) && !typing && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+      const writing = e.target.closest('input:not([inputmode="decimal"], [type="checkbox"]), textarea, [contenteditable]')
+      const typing = writing || e.target.closest('input, select')
+      // A number or a choice has no undo of its own worth having.
+      if ((e.ctrlKey || e.metaKey) && !writing && (e.code === 'KeyZ' || e.code === 'KeyY')) {
         e.preventDefault()
         if (e.code === 'KeyY' || e.shiftKey) session.redo()
         else session.undo()
@@ -92,7 +87,15 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
         build.pin(null)
         return
       }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (building && e.key === '/' && !writing) {
+        e.preventDefault()
+        const find = document.getElementById('find-part') as HTMLInputElement | null
+        find?.focus()
+        find?.select()
+        return
+      }
+      if (typing) return
       if (building && (e.code === 'Delete' || e.code === 'Backspace')) {
         if (wire) build.cut(wire)
         else if (picked) build.remove(picked)
@@ -122,7 +125,7 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
       <main className="left" data-covered={covered || undefined}>
         {covered && <div className="space" ref={setSpace}><h1>RoboRig</h1></div>}
         <div className="stage">
-          <Stage session={session} picked={picked} wire={wire} building={building ? build.building : null} onPick={setPicked} onPickWire={tapWire} onScene={setScene} />
+          <Stage session={session} picked={picked} wire={wire} building={building ? build.building : null} onPick={setPicked} onPickWire={build.tapWire} onScene={setScene} />
           <div className="masthead" data-close={building || undefined}>
             <h1>RoboRig</h1>
             <nav aria-label="Examples">
@@ -146,10 +149,10 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
             setPicked(instanceOf(pin))
             // Once the view has come in close to build.
             requestAnimationFrame(() => requestAnimationFrame(() => scene?.lookAt(pin)))
-          }} /> : <Events state={state} />}
+          }} /> : <Events state={state} checked={building && build.movable} />}
         </div>
         <Transport session={session} state={state} />
-        <Scope session={session} state={state} wire={graphed} onStop={() => setProbed(null)} />
+        <Scope session={session} state={state} wire={build.graphed} onStop={() => build.graph(null)} />
       </main>
       <div className="right">
         <nav className="tabs" aria-label="Panels">
@@ -266,8 +269,9 @@ function Asking({ session, state, onLook }: { session: Session; state: State; on
 }
 
 /** The latest messages, with repeats counted instead of listed. */
-function Events({ state }: { state: State }) {
+function Events({ state, checked }: { state: State; /** The Build tab is already saying what's wrong with the wiring. */ checked: boolean }) {
   if (state.phase === 'failed') return <div className="events"><p className="fault" role="alert">{state.error}</p></div>
+  if (checked) return null
   const seen = new Map<string, { message: string; severity: string; source: string; time: number; count: number }>()
   for (const e of state.events) {
     const key = `${e.source} ${e.message.replace(/[\d.]+/g, '#')}`
@@ -329,7 +333,7 @@ function BuildLine({ state, onLine }: { state: State; onLine: (line: number, col
   if (build.state === 'failed') {
     return (
       <div className="build failed" role="alert">
-        <p>{build.message}</p>
+        <p>{build.message}{build.diagnostics.length > 0 && (state.uploaded ? ' The robot still has the last program that worked.' : ' The chip is still empty.')}</p>
         {build.diagnostics.slice(0, 20).map((d, i) => (d.line === null ? <p key={i}>{d.message}</p>
           : <button key={i} type="button" onClick={() => onLine(d.line!, d.column ?? 1)}><b>Line {d.line}</b> {d.message}</button>))}
       </div>

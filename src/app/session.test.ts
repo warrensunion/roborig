@@ -361,6 +361,20 @@ describe('keeping work', () => {
     expect(Object.keys(again.get().robot.parts)).not.toContain('sensor')
     expect(again.changed).toBe(true)
   })
+  it('knows a robot that came back as it was isn’t changed', async () => {
+    vi.stubGlobal('fetch', compiler({ ok: true, hex: blink, flashBytes: 10, ramBytes: 1 }))
+    const { open } = storage()
+    const s = open()
+    const { robot, task } = EXAMPLES[0]!
+    await s.openProject({ robot, task, parts: [], sketch: '// theirs' })
+    s.keepNow()
+    vi.stubGlobal('location', new URL(`http://localhost/?example=${s.get().example.id}`))
+    const again = open()
+    expect(again.get().sketch).toBe('// theirs')
+    expect(again.changed).toBe(false)
+    again.setRobot(removePart(again.get().robot, 'sensor'))
+    expect(again.changed).toBe(true)
+  })
   it('keeps nothing for an example that is as it came', () => {
     const { open, robots } = storage()
     const s = open()
