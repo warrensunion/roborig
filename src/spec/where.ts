@@ -11,7 +11,9 @@ const wayOf = (word: string): keyof typeof WAYS => (new RegExp(`^(?:${AHEAD})$`)
 const WAY = `(${AHEAD}|${BACK}|${UP}|${DOWN}|left|right)`
 const UNIT = '(mm|cm|in|inch|inches|"|m)'
 const METRES: Record<string, number> = { mm: 1e-3, cm: 1e-2, m: 1, in: 0.0254, inch: 0.0254, inches: 0.0254, '"': 0.0254 }
-const N = '(-?\\d+(?:\\.\\d+)?)'
+const N = '(?<![\\d.]|\\d-)(-?(?:\\d+(?:\\.\\d+)?|\\.\\d+))'
+const CLOCK = '(anti-?clockwise|counter-?clockwise|ccw|clockwise|cw)'
+const NEXT_TO = '(?:just\\s+)?(?:behind|in front of|ahead of|next to|beside|alongside|near|close to|between)'
 const MIDDLE = '(?:\\s+(?:of|from|off))?(?:\\s+(?:the\\s+)?(?:middle|centre|center))?'
 
 export interface Where {
@@ -21,9 +23,12 @@ export interface Where {
   along: number | null
   across: number | null
   middle: boolean
-  turn: { degrees: number; /** Said as clockwise or not, seen from above. */ seen: boolean } | null
-  /** The way it should point. */
-  facing: Vec3 | null
+  /** Anticlockwise, seen from above. */
+  turn: number | null
+  /** The way it should point. `of` is what's said just before, which may be only one side of it: "USB facing back". */
+  facing: { way: Vec3; word: string; of: string[] } | null
+  /** What it's said to be next to, such as "behind the battery". */
+  by: { says: string; words: string[] }[]
   /** What had to be read into it. */
   guess: string | null
   /** What's left: the part it's on, and which side. */
@@ -31,8 +36,12 @@ export interface Where {
 }
 
 export function readWhere(says: string): Where {
+  // "1½" is "1 1/2" by now, and half the world writes 3.5 as 3,5.
   let rest = ` ${spell(says).toLowerCase().normalize('NFKC').replace(/[−–]/g, '-').replace(/°/g, ' degrees ')} `
-  const out: Where = { moves: [], along: null, across: null, middle: false, turn: null, facing: null, guess: null, words: [] }
+    .replace(/(?<![\d.])(?:(\d+)[\s-]+)?(\d+)[/⁄](\d+)(?=\s*(?:in|inch|inches|")(?![a-z]))/g, (_, whole: string | undefined, a: string, b: string) => `${+(Number(whole ?? 0) + Number(a) / Number(b)).toFixed(4)}`)
+    .replace(/(\d),(\d{1,2})(?=\s*(?:mm|cm|in|m)\b)/g, '$1.$2')
+  const out: Where = { moves: [], along: null, across: null, middle: false, turn: null, facing: null, by: [], guess: null, words: [] }
+  const guess = (what: string) => (out.guess = out.guess ? `${out.guess} ${what}` : what)
   let outside = false
   const take = (pattern: string, use: (m: RegExpExecArray) => void) => {
     const how = new RegExp(pattern)
@@ -43,39 +52,65 @@ export function readWhere(says: string): Where {
   }
   // Everything on the line down the middle is still somewhere along it.
   take('\\b(?:on|along)?\\s*(?:the\\s+)?(?:car\\s+|robot\\s+)?cent(?:re|er)[\\s-]*line\\b', () => undefined)
-  take('\\b(?:back to front|reversed|the other way round)\\b', () => (out.turn = { degrees: 180, seen: false }))
-  take('\\b(?:(?:that\\s+)?(?:pointing|sticks?|sticking|facing)\\s+)?(?:out\\s+)?away from (?:the )?(?:body|chassis|plate|frame|car|robot|middle)\\b', () => (outside = true))
-  take(`\\b(?:turned|rotated|turn|rotate|rotation|at)?\\s*(?:by\\s+)?${N}\\s*(?:degrees|deg)\\b(?:\\s*(anti-?clockwise|counter-?clockwise|ccw|clockwise|cw))?`, (m) => {
-    out.turn = { degrees: m[2] && /^(clockwise|cw)$/.test(m[2]) ? -Number(m[1]) : Number(m[1]), seen: !!m[2] }
+  take('\\b(?:back to front|reversed|the other way round)\\b', () => (out.turn = 180))
+  take('\\b(?:turned\\s+|rotated\\s+)?(?:sideways|crossways|crosswise)\\b', () => {
+    out.turn = 90
+    guess('Took “sideways” to be a quarter turn.')
   })
-  take(`\\b(?:turned|rotated|turn|rotate)\\s+(?:by\\s+)?${N}(?![\\d.]|\\s*${UNIT}\\b)`, (m) => (out.turn = { degrees: Number(m[1]), seen: false }))
+  take('\\b(?:(?:that\\s+)?(?:pointing|sticks?|sticking|facing)\\s+)?(?:out\\s+)?away from (?:the )?(?:body|chassis|plate|frame|car|robot|middle)\\b', () => (outside = true))
+  const turn = (n: string, clock: string | undefined, all: string) => {
+    out.turn = /^c(?!cw|ounter)/.test(clock ?? '') ? -Number(n) : Number(n)
+    if (!clock && out.turn % 180) guess(`Took “${all.replace(/\s*degrees/, '°').trim()}” to be anticlockwise, seen from above.`)
+  }
+  const TURNED = '\\b(?:turned|rotated|turn|rotate|rotation)'
+  take(`${TURNED}\\s+${CLOCK}\\s+(?:by\\s+)?${N}(?:\\s*(?:degrees|deg)\\b)?`, (m) => turn(m[2]!, m[1], m[0]))
+  take(`(?:${TURNED}|\\bat)?\\s*(?:by\\s+)?${N}\\s*(?:degrees|deg)\\b(?:\\s*${CLOCK}\\b)?`, (m) => turn(m[1]!, m[2], m[0]))
+  take(`${TURNED}\\s+(?:by\\s+)?${N}(?![\\d.]|\\s*${UNIT}(?![a-z]))(?:\\s*${CLOCK}\\b)?`, (m) => turn(m[1]!, m[3], m[0]))
   take(`\\b(along|across)\\s*[:=]?\\s*${N}\\s*${UNIT}?(?![\\w])`, (m) => (out[m[1] as 'along' | 'across'] = Number(m[2]) * METRES[m[3] ?? 'mm']!))
-  take(`\\b(?:facing|pointing|points|faces|looking|looks)\\s+(?:straight\\s+)?(?:to\\s+)?(?:the\\s+)?${WAY}\\b`, (m) => (out.facing = WAYS[wayOf(m[1]!)]!))
-  const move = (n: string, unit: string, way: string) => out.moves.push(WAYS[wayOf(way)]!.map((v) => v * Number(n) * METRES[unit]!) as Vec3)
+  take(`\\b(?:facing|pointing|points|faces|looking|looks)\\s+(?:straight\\s+)?(?:to\\s+)?(?:the\\s+)?${WAY}\\b`, (m) => {
+    out.facing = { way: WAYS[wayOf(m[1]!)]!, word: wayOf(m[1]!), of: tokens(rest.slice(0, m.index).split(/[,;.()]|\band\b|\bwith\b/).at(-1)!) }
+  })
+  const move = (n: string, unit: string, way: string) => {
+    out.moves.push(WAYS[wayOf(way)]!.map((v) => v * Number(n) * METRES[unit]!) as Vec3)
+    if (Number(n) < 0) guess(`Took “${n} ${unit} ${way}” to be ${n.slice(1)} ${unit} the other way.`)
+  }
   take(`${N}\\s*${UNIT}\\s*(?:(?:to|towards?|further|on)\\s+)*(?:the\\s+)?${WAY}\\b${MIDDLE}`, (m) => move(m[1]!, m[2]!, m[3]!))
   take(`\\b${WAY}\\s+(?:by\\s+)?${N}\\s*${UNIT}(?![\\w])`, (m) => move(m[2]!, m[3]!, m[1]!))
   take(`(?<![\\w.])${N}\\s*(?:to\\s+)?(?:the\\s+)?${WAY}\\b${MIDDLE}`, (m) => {
     move(m[1]!, 'mm', m[2]!)
-    out.guess = `Took ${m[1]} to be in millimetres.`
+    guess(`Took ${m[1]} to be in millimetres.`)
   })
+  take(`\\b${NEXT_TO}\\s+(?:the\\s+)?[^,;.()]+`, (m) => out.by.push({ says: m[0].trim(), words: tokens(m[0]) }))
   take('\\b(?:in|at|on)?\\s*(?:the\\s+)?(?:middle|centre|center|centered|centred)\\b(?:\\s+of\\b)?', () => (out.middle = true))
   out.words = outside ? [...tokens(rest), 'outside'] : tokens(rest)
   return out
 }
 
-/** Whether it says how far along. Without that, anywhere on that side would do. */
-export const saysHowFar = (w: Where) => w.middle || w.along !== null || w.across !== null || w.moves.length > 0
+/** A way of the robot's, in the directions of a place that faces this way. */
+export const onto = (facing: Quat, way: Vec3): Vec3 => rotate([facing[0], -facing[1], -facing[2], -facing[3]], way)
 
-/** The distance along a place that faces this way, with no turn. */
-export function offsetOn(w: Where, facing: Quat): [number, number] {
-  const back: Quat = [facing[0], -facing[1], -facing[2], -facing[3]]
-  const by = w.moves.map((m) => rotate(back, m)).reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]] as Vec3, [0, 0, 0] as Vec3)
-  return [by[0] + (w.along ?? 0), by[1] + (w.across ?? 0)].map((v) => +(v + 0).toFixed(6) + 0) as [number, number]
+/** The distance along a place that faces this way, with no turn, and how far off it. */
+export function offsetOn(w: Where, facing: Quat): { offset: [number, number]; off: number } {
+  const by = w.moves.map((m) => onto(facing, m)).reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]] as Vec3, [0, 0, 0] as Vec3)
+  const [x, y, off] = [by[0] + (w.along ?? 0), by[1] + (w.across ?? 0), by[2]].map((v) => +(v + 0).toFixed(6) + 0) as [number, number, number]
+  return { offset: [x, y], off }
 }
 
+/** Which way a word such as "rear" means, for a side of something, and null for any other word. */
+export function sideOf(word: string): { way: Vec3; at: string } | null {
+  const way = wayOf(word)
+  return Object.hasOwn(AT, way) ? { way: WAYS[way]!, at: AT[way]! } : null
+}
+const AT: Record<string, string> = { ahead: 'at the front', back: 'at the back', left: 'on the left', right: 'on the right' }
+/** Which of those a spot is, going by how far it is from the middle one way. */
+export const placeAlong = (way: Vec3, far: number): string => (Math.abs(far) < 0.005 ? 'in the middle' : way[0] ? AT[far * way[0] > 0 ? 'ahead' : 'back']! : AT[far * way[1]! > 0 ? 'left' : 'right']!)
+const OVER = ['deck', 'top', 'upper', 'above', 'over', 'topside'], UNDER = ['underside', 'under', 'underneath', 'below', 'beneath', 'bottom', 'hanging', 'hang']
+/** 1 for on top, -1 for underneath, and 0 for a word that's neither. */
+export const levelOf = (word: string): 1 | -1 | 0 => (OVER.includes(word) ? 1 : UNDER.includes(word) ? -1 : 0)
+
 const SAID: Record<string, string[]> = {
-  deck: ['deck', 'top', 'upper', 'above', 'over', 'topside'],
-  underside: ['underside', 'under', 'underneath', 'below', 'beneath', 'bottom', 'hanging', 'hangs'],
+  deck: OVER,
+  underside: UNDER,
   top: ['top', 'above', 'over', 'upper'],
   front: ['front', 'nose', 'forward', 'ahead', 'edge', 'sensor'],
   back: ['back', 'rear', 'behind'],
@@ -88,6 +123,6 @@ const SAID: Record<string, string[]> = {
 /** Every word that could mean this place. "motorLeft" goes by motor and left. */
 export const wordsFor = (port: string): string[] => port.replace(/([A-Z])/g, ' $1').toLowerCase().split(' ').flatMap((w) => (Object.hasOwn(SAID, w) ? SAID[w]! : [w]))
 /** Words that only join the others up. */
-export const JOINING = new Set([...FILLER, 'on', 'onto', 'into', 'at', 'by', 'off', 'mounted', 'mount', 'mounts', 'fixed', 'bolted', 'screwed', 'glued', 'taped', 'attached', 'fastened', 'held', 'sits', 'sitting', 'goes', 'side', 'place', 'port', 'spot', 'slot', 'position', 'mounting', 'made', 'output', 'pushed', 'push', 'pressed', 'its', 'it', 'is', 'are', 'that', 'plate', 'part', 'towards', 'toward', 'also', 'just', 'surface', 'face', 'each', 'both', 'sides', 'has', 'then'])
+export const JOINING = new Set([...FILLER, 'on', 'onto', 'into', 'at', 'by', 'off', 'mounted', 'mount', 'mounts', 'fixed', 'bolted', 'screwed', 'glued', 'taped', 'attached', 'fastened', 'held', 'sits', 'sitting', 'goes', 'side', 'place', 'port', 'spot', 'slot', 'position', 'mounting', 'made', 'output', 'pushed', 'push', 'pressed', 'its', 'it', 'is', 'are', 'that', 'plate', 'part', 'towards', 'toward', 'also', 'just', 'surface', 'face', 'each', 'both', 'sides', 'has', 'then', 'shifted', 'offset', 'moved', 'placed', 'put', 'hung', 'middle', 'centre', 'center'])
 /** Everything else sits on it. */
 export const isBase = (says: string) => /^\W*(?:(?:it(?:'s|’s| is)?|this is)\s+)?(?:the\s+)?(base|frame|root|everything\b.*|nothing|bottom of everything|on the (floor|ground)|none|n\/a|-|–|—)\W*$/i.test(says.trim())

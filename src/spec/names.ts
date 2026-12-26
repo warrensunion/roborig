@@ -28,5 +28,15 @@ export const NAMES: Readonly<Record<string, Names>> = {
   'wheel-tt': { same: ['63 mm wheel', 'tt wheel', 'tt motor wheel', '63 mm tt wheel'], loose: ['wheel', 'rubber wheel', 'robot wheel', 'tyre', 'tire'], also: ['diameter', 'dia', 'plastic', ...KIT] },
 }
 
+/** The sides of a part that people name to say which way it's turned, and which way each faces before it's turned. */
+export const SIDES: Readonly<Record<string, Readonly<Record<string, 'ahead' | 'back' | 'left' | 'right'>>>> = {
+  'uno-r3': { usb: 'back', socket: 'back', port: 'back', jack: 'back', plug: 'back', power: 'back', connector: 'back' },
+  tb6612fng: { motor: 'right', output: 'right', pin: 'right' },
+  'hc-sr04': { eye: 'ahead', transducer: 'ahead', sensor: 'ahead' },
+  'battery-2s-18650': { wire: 'back', lead: 'back' },
+  'battery-4xaa': { wire: 'back', lead: 'back' },
+  'battery-4xaa-used': { wire: 'back', lead: 'back' },
+}
+
 /** Words that say nothing about which part it is. */
 export const FILLER = new Set(['a', 'an', 'the', 'and', 'with', 'for', 'of', 'to', 'in', 'from', 'my', 'our', 'one', 'module', 'board', 'part', 'type', 'style', 'pcs', 'pc', 'piece', 'generic', 'standard', 'model', 'version', 'no', 'x', 'dc'])

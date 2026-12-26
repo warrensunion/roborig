@@ -34,8 +34,8 @@ export function withSource(spec: Spec | null, source: Source): Spec {
   const { sources, answers, agreed }: Spec = spec ?? { sources: [], answers: {}, agreed: [] }
   const old = sources.findIndex((s) => s.file === source.file || (s.kind === 'cad' && source.kind === 'cad'))
   if (old < 0) return { sources: [...sources, source], answers, agreed }
-  // Answers about wires go by line, and the lines may have moved.
-  return { sources: sources.map((s, i) => (i === old ? source : s)), answers: Object.fromEntries(Object.entries(answers).filter(([key]) => !/^(from|to) r\d+$/.test(key))), agreed }
+  // Answers about wires, and parts with no name of their own, go by line, and the lines may have moved.
+  return { sources: sources.map((s, i) => (i === old ? source : s)), answers: Object.fromEntries(Object.entries(answers).filter(([key]) => !/^(from|to|part) r\d+$/.test(key))), agreed }
 }
 
 export function planFor(sources: readonly Source[], library: PartLibrary, tasks: readonly TaskFile[], answers: Answers): { draft: Draft; plan: Plan; stand: Stand | null } {

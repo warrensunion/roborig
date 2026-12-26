@@ -48,6 +48,11 @@ export const the = (ref: string) => (/^(my|the|our)\b/i.test(ref) ? ref : `the $
 export const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1)
 export const listOf = (items: readonly string[], most = 4) => new Intl.ListFormat('en').format(items.length > most ? [...items.slice(0, most - 1), `${items.length - most + 1} more`] : items)
 
+/** "red", or "red wire". */
+export const colorOf = (says: string): string | null => {
+  const word = says.trim().toLowerCase().replace(/\s+wire$/, '')
+  return Object.hasOwn(COLORS, word) ? COLORS[word]! : null
+}
 export const COLORS: Readonly<Record<string, string>> = {
   black: '#23262b', red: '#d23f3f', orange: '#e08a2e', yellow: '#e3c23f', green: '#4f9d69', blue: '#3f7fc4', purple: '#8e6bbf', violet: '#8e6bbf',
   grey: '#c9ccd1', gray: '#c9ccd1', white: '#f2f2ef', brown: '#8a5a3c', pink: '#d98cb3',

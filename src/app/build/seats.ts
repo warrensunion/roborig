@@ -26,18 +26,24 @@ export const GRID = 0.005
 /** How many spots are tried each way from the middle of a place. */
 const MOST_STEPS = 40
 
+/** The box round the piece of a part that holds the rest of it: its middle, and half its size. */
+export function boxRound({ id, bodies: [first] }: PartFile): { mid: Vec3; half: Vec3 } | null {
+  const solid = first!.shapes.filter((s) => s.collide)
+  const [shape, ...more] = solid.length ? solid : first!.shapes
+  if (!shape) return null
+  const [low, high] = boundsOf({ id, shape, more, pos: [0, 0, 0], quat: [1, 0, 0, 0] })
+  return { mid: low.map((v, i) => (v + high[i]!) / 2) as Vec3, half: low.map((v, i) => (high[i]! - v) / 2) as Vec3 }
+}
+
 /**
  * A person's own part has no ports, so it gets one on each side of the box round it. They take anything, anywhere on that
  * side, and that's how a chassis of their own gets its motors.
  */
 export function withFaces(part: PartFile): PartFile {
   const [first] = part.bodies
-  const solid = first!.shapes.filter((s) => s.collide)
-  const [shape, ...more] = solid.length ? solid : first!.shapes
-  if (part.category !== 'custom' || !shape) return part
-  const [low, high] = boundsOf({ id: part.id, shape, more, pos: [0, 0, 0], quat: [1, 0, 0, 0] })
-  const mid = low.map((v, i) => (v + high[i]!) / 2) as Vec3
-  const half = low.map((v, i) => (high[i]! - v) / 2) as Vec3
+  const box = part.category === 'custom' ? boxRound(part) : null
+  if (!box) return part
+  const { mid, half } = box
   const face = (id: string, axis: 0 | 1 | 2, side: 1 | -1, quat: Quat, area: [number, number]): PartPort => ({
     id, body: first!.id, kind: 'any', pos: mid.map((v, i) => (i === axis ? v + side * half[i]! : v)) as Vec3, quat, area,
   })
@@ -140,16 +146,16 @@ function clearest(robot: RobotFile, library: PartLibrary, part: PartFile, seat: 
   return best
 }
 
-/** Where a part goes if nobody says: clear of everything, the right way up, near the middle. Null if there's nowhere. `where` keeps it to some of the places. */
-export function bestSpot(robot: RobotFile, library: PartLibrary, part: PartFile, where: (seat: Seat) => boolean = () => true): Spot | null {
+/** Where a part goes if nobody says: clear of everything, the right way up, near the middle. Null if there's nowhere. `where` keeps it to some of the places, and `aim` is what somebody did say about one. */
+export function bestSpot(robot: RobotFile, library: PartLibrary, part: PartFile, where: (seat: Seat) => boolean = () => true, aim: (seat: Seat) => { at?: [number, number]; turn?: number } = () => ({})): Spot | null {
   const poses = posesOf(robot, library)
   let best: { spot: Spot; cost: number } | null = null
-  for (const seat of seatsFor(robot, library, part, null).filter(where)) for (const turn of seat.room[0] ? [0, 90] : [0]) {
+  for (const seat of seatsFor(robot, library, part, null).filter(where)) for (const turn of aim(seat).turn !== undefined ? [aim(seat).turn!] : seat.room[0] ? [0, 90] : [0]) {
     const place = library.get(robot.parts[instanceOf(seat.to)]!.part)!.ports.find((p) => `${instanceOf(seat.to)}.${p.id}` === seat.to)!
     const at = placeOf(poses, instanceOf(seat.to), place)
     // A caster holds up the end the driven wheels don't. Anything else is steadiest in the middle.
     const back = part.category === 'wheel' ? -0.8 * seat.room[0] * Math.sign(rotate(at.quat, [1, 0, 0])[0]) : 0
-    const { spot, far } = clearest(robot, library, part, seat, turn, [back, 0])
+    const { spot, far } = clearest(robot, library, part, seat, turn, aim(seat).at ?? [back, 0])
     const { robot: next, instance } = addPart(robot, library, part, spot)
     const port = part.ports.find((p) => p.id === seat.port)!
     const cost = 100 * goesThrough(next, library, instance).length + 10 * (1 - standing(at, port))

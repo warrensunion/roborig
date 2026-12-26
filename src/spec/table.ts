@@ -1,5 +1,5 @@
 // Reads tables, from a spreadsheet or from a page of text. Columns are known by their headings, whatever order they're in.
-import type { NewRow } from './draft.ts'
+import { MOST, type NewRow } from './draft.ts'
 import { isBase } from './where.ts'
 import { COLORS } from './words.ts'
 
@@ -7,7 +7,7 @@ export type Section = 'part' | 'place' | 'wire' | 'test' | 'sketch' | 'notes' | 
 const SECTIONS: [Section, RegExp][] = [
   ['wire', /^(wir(ing|es?)|electrics|connections?|wiring (table|list|diagram)|pin ?outs?|pins|electrical|hook ?up)\b/i],
   ['place', /^(where (things|parts|everything) (go|goes|sits?)|place(s|ment)?|position(s|ing)?|mount(s|ing)?|layout|assembl(y|ing)|mechanical|putting (it|everything) together|how it goes together|build(ing)? (it|steps|instructions))\b/i],
-  ['part', /^(parts?( list)?|components?( list)?|bom|bill of materials|materials|hardware|what you need)\b/i],
+  ['part', /^(parts?( list)?|components?( list)?|bom|bill of materials|materials|hardware|ingredients|shopping list|(what|things|stuff|bits) (you|i|we)(['’](ll|m|ve))? \w+( \w+)?|what['’]?s (in|on) it)\b/i],
   ['test', /^(tests?|test it on|goals?|tasks?|testing|what it (does|should do)|(is|does) it work(ing)?)\b/i],
   ['sketch', /^(code|firmware|sketch|program|software)\b/i],
   ['notes', /^(notes?|about|description|remarks?)\b/i],
@@ -35,6 +35,17 @@ const columnOf = (cell: string): Column | null => {
   return (Object.keys(HEADINGS) as Column[]).find((c) => HEADINGS[c].test(plain)) ?? null
 }
 
+/** What a shop or a budget wants to know. None of it says anything about the robot. */
+const SHOP = /^(unit |total |sub ?)*(price|cost|total|amount|link|url|web ?(site|page)|supplier|vendor|store|shop|seller|source|bought|order(ed)?|datasheet|manufacturer|mfr|maker|brand|currency|usd|cad|eur|gbp|line|row|#|№|no\.?|item (no|number|#))\b/i
+/** From an edge, it isn't from the middle, which is where everything here is measured from. */
+const FROM_EDGE = /\b(edge|end|corner|from (the )?(front|back|left|right|top|bottom))\b/i
+const BACK = /^(back|behind|rear|aft)/i
+/** "35 mm back", or forward if the number is a minus one. */
+function sayFar(cell: string, unit: string, way: string): string {
+  if (!/^[-+]?(\d+(\.\d+)?|\.\d+)$/.test(cell)) return cell
+  const turned = /^left$/i.test(way) ? 'right' : /^right$/i.test(way) ? 'left' : BACK.test(way) ? 'forward' : 'back'
+  return `${cell.replace(/^[-+]/, '')} ${unit} ${cell.startsWith('-') ? turned : way}`
+}
 const FAR = /^.*?\b(fwd|forwards?|ahead|back(?:wards?)?|behind|rear|aft|left|right)\b.*?\b(mm|cm|in|inch|inches)\b/i
 const TURN = /^(orientation|rotation|rotated|angle|turned|turn|facing|side|lateral)\b/i
 
@@ -58,8 +69,8 @@ function headings(cells: readonly string[]): Columns | null {
     if (column && !out.has(column)) out.set(column, i)
     const part = column || cell.length > 60 ? null : /^(.*\S)\s+(?:pins?|terminals?)$/i.exec(cell.trim())?.[1]
     if (part) pinsOf.push({ column: i, part })
-    const far = column ? null : FAR.exec(cell)
-    if (far) more.push({ column: i, say: (c) => (/^[-+]?\d+(\.\d+)?$/.test(c) ? `${c.replace('+', '')} ${far[2]} ${far[1]}` : c) })
+    const far = column || FROM_EDGE.test(cell) ? null : FAR.exec(cell)
+    if (far) more.push({ column: i, say: (c) => sayFar(c, far[2]!, far[1]!) })
     else if (!column && TURN.test(cell.trim())) more.push({ column: i, say: (c) => (/^[-+]?\d+(\.\d+)?$/.test(c) ? `turned ${c.replace('+', '')}` : c) })
   }
   // Next to a parts list, that's the shop.
@@ -97,6 +108,10 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
   const out: NewRow[] = []
   let section = start
   let columns: Columns | null = null
+  let titles: readonly string[] = []
+  /** What's in the columns that nothing was read from. */
+  const asideIn = (cells: readonly string[], used: readonly (number | undefined)[]) => cells
+    .flatMap((c, n) => (c.trim() && !/^\W*(n\/?a|none|nil|no)?\W*$/i.test(c) && !used.includes(n) && !SHOP.test(titles[n]?.trim() ?? '') ? [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()] : [])).join(', ') || null
   for (const [i, cells] of table.entries()) {
     const text = cells.map((c) => c.trim()).filter(Boolean).join(' | ')
     if (!text) continue
@@ -111,9 +126,19 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
       out.push({ kind: 'test', at: at(i), text, says: text })
       continue
     }
-    const found = headings(cells)
+    const found = headings(cells.map((c) => c.slice(0, MOST.line)))
+    if (cells.some((c) => c.length > MOST.line)) {
+      out.push({ kind: 'lost', at: at(i), text, why: null })
+      continue
+    }
     if (found) {
       columns = found
+      titles = cells
+      // In a list of places, "Part" is what the part's called.
+      if (section === 'place' && found.at.has('place') && !found.at.has('ref') && found.at.has('part')) {
+        found.at.set('ref', found.at.get('part')!)
+        found.at.delete('part')
+      }
       continue
     }
     const use = columns?.at ?? (section && USUAL[section] ? new Map(USUAL[section]!.slice(0, cells.length).map((c, n) => [c, n] as const)) : null)
@@ -122,21 +147,27 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     const ends = endsIn(cells, columns, cell)
     if (ends) {
       const [from, to] = ends
-      if (from || to) out.push({ kind: 'wire', ...base, from, to, color: Object.hasOwn(COLORS, cell('color').toLowerCase()) ? COLORS[cell('color').toLowerCase()]! : null, under })
+      const used = [...(['from', 'fromPin', 'to', 'toPin', 'color'] as const).map((c) => use?.get(c)), ...(columns?.pinsOf ?? []).map((p) => p.column), ...(cell('from') || cell('fromPin') ? [] : [use?.get('ref') ?? use?.get('part'), use?.get('pin')])]
+      if (from || to) out.push({ kind: 'wire', ...base, from, to, color: Object.hasOwn(COLORS, cell('color').toLowerCase()) ? COLORS[cell('color').toLowerCase()]! : null, under, aside: asideIn(cells, used) })
       else out.push({ kind: 'lost', ...base, why: null })
       continue
     }
     const [name, number] = [cell('part'), cell('number')]
+    const about = name || number ? cell('about') || null : null
     const says = [name || (number ? '' : cell('about')), number.toLowerCase() === name.toLowerCase() ? '' : number].filter(Boolean).join(' ')
     const refs = each(cell('ref'))
-    const on = cell('place')
+    // "Base" says the same in any column, such as one for notes.
+    const spare = cells.findIndex((c, n) => /^\W*(the )?base\W*$/i.test(c) && ![...(use?.values() ?? [])].includes(n))
+    const on = cell('place') || (use && !use.has('place') && spare >= 0 ? cells[spare]!.trim() : '')
     const place = on && !isBase(on) ? [on, ...(columns?.more ?? []).map(({ column, say }) => ((cells[column] ?? '').trim() ? say(cells[column]!.trim()) : ''))].filter(Boolean).join(', ') : on
+    const more = place ? (columns?.more ?? []).map((m) => m.column) : []
+    const aside = asideIn(cells, [...(['ref', 'part', 'number', 'about', 'count', 'place'] as const).map((c) => use?.get(c)), ...more, ...(cell('place') ? [] : [spare])])
     if (use && says) {
       const count = Number.parseInt(cell('count'), 10)
-      if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, count: 1, piece: null, doubt: null })
-      else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, count: count >= 1 ? count : null, piece: null, doubt: null })
+      if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, about, count: 1, piece: null, doubt: null, aside })
+      else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, about, count: count >= 1 ? count : null, piece: null, doubt: null, aside })
     }
-    if (place) for (const ref of refs.length ? refs : [says]) out.push({ kind: 'place', ...base, ref, says: place, exact: null })
+    if (place) for (const ref of refs.length ? refs : [says]) out.push({ kind: 'place', ...base, ref, says: place, exact: null, aside: says ? null : aside })
     if (!says && !place) out.push({ kind: 'lost', ...base, why: null })
   }
   return out

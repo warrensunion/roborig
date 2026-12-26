@@ -3,7 +3,7 @@
 import { Problem } from '../cad/problem.ts'
 import { draftOf, MOST, type Draft, type NewRow } from './draft.ts'
 import { rowsFrom, sectionOf, type Section } from './table.ts'
-import { COLORS } from './words.ts'
+import { COLORS, colorOf } from './words.ts'
 
 const tidy = (line: string) => line.replace(/\*\*|__(?=\S)|(?<=\S)__|`/g, '').trim()
 
@@ -26,6 +26,12 @@ export function wiresIn(line: string): { from: string; to: string; color: string
   const about = /^([^:]*[^:\d\s]):\s+(.+)$/.exec(line)
   const each = about?.[2]!.split(/\s*[,;]\s*/) ?? []
   if (about && each.every((e) => ARROW.test(e))) return each.flatMap((e) => wiresIn(e).map((w) => ({ under: about[1]!, ...w })))
+  // "Left motor red to AO1, black to AO2" is two wires, and the second is about the left motor too.
+  const parts = line.split(/\s*[,;]\s*(?:and\s+)?|\s+and\s+/)
+  if (parts.length > 1 && parts.every((p) => /^\S.*?\s+to\s+\S/i.test(p) && !ARROW.test(p))) {
+    const [first, ...more] = parts.flatMap((p) => wiresIn(p))
+    return [first!, ...more.map((w) => ({ under: first!.from, ...w }))]
+  }
   let color: string | null = null
   const rest = line.replace(/\s*(?:[(,\t]|\s{2})\s*([a-z]+)(?:\s+wire)?\s*\)?\s*$/i, (all, word: string) => {
     if (!Object.hasOwn(COLORS, word.toLowerCase())) return all
@@ -33,10 +39,27 @@ export function wiresIn(line: string): { from: string; to: string; color: string
     return ''
   })
   const ends = rest.split(ARROW.test(rest) ? ARROW : DASH).map((s) => s.trim())
-  const [from, to] = ends.length > 1 ? ends as [string, string] : pair(rest) ?? (/^(.+?)\s+to\s+(.+)$/i.exec(rest)?.slice(1) as [string, string] | undefined) ?? (/^([ad]?\d+)\s+(\S+)$/i.exec(rest)?.slice(1) as [string, string] | undefined) ?? [rest, '']
+  // "Battery - to uno GND" has a minus in it, not a dash.
+  const [minus] = /\s{2,}|\t|:\s/.test(rest) ? [] : [/^(.+?)\s+to\s+(.+)$/i.exec(rest)?.slice(1) as [string, string] | undefined]
+  const [from, to] = ends.length > 1 ? ends as [string, string] : minus ?? pair(rest) ?? (/^(.+?)\s+to\s+(.+)$/i.exec(rest)?.slice(1) as [string, string] | undefined) ?? (/^([ad]?\d+)\s+(\S+)$/i.exec(rest)?.slice(1) as [string, string] | undefined) ?? [rest, '']
   if (ends.length > 2) return ends.slice(1).map((end, i) => ({ from: ends[i]!, to: end, color }))
   return to.split(/\s*[,&]\s*|\s+and\s+/).map((end) => ({ from, to: end, color }))
 }
+
+/** What most of a list is, when its title doesn't say. "2x motor" is how people count parts, and an arrow is a wire. */
+function kindOf(lines: readonly string[], from: number): Section | null {
+  const list: string[] = []
+  for (const line of lines.slice(from)) {
+    if (/^\s*#/.test(line) || list.length > 60) break
+    const item = /^\s*(?:[-*•+]|\d+[.)])\s+(.*)$/.exec(line)?.[1]
+    if (item) list.push(item)
+  }
+  const most = (pattern: RegExp) => list.length > 1 && list.filter((i) => i.length <= MOST.line && pattern.test(i)).length * 2 > list.length
+  return most(/^\d+\s?[x×]\s/i) ? 'part' : most(ARROW) ? 'wire' : null
+}
+
+/** What comes after a part's name when a sentence says where it goes. */
+const GOES = /\s+(?:(?:is|are|be|gets?|hangs?|goes|go|sits?|mounts?|mounted|bolted|screwed|glued|taped|stuck|fixed|attached|rides?|lives?)\s*)+$/i
 
 /** A heading made only of capitals, as people put in plain notes. What's after it in brackets can say what its list is about. */
 const LOUD = /^([A-Z][A-Z/& ]{2,}?)\s*(?:\((.*)\))?\s*:?$/
@@ -107,26 +130,34 @@ export function readLayout(text: string): Draft {
       if (!next && size === 1 && name === null) name = title.replace(/^(build\s+)?spec\s*[:–-]\s*/i, '')
       else if (!next && section && size > level) under = title
       else {
-        section = next ?? 'other'
+        section = next ?? kindOf(lines, i + 1) ?? 'other'
         level = size
         under = null
       }
+      continue
+    }
+    // "Power:" is the title of the lines after it.
+    if ((section === 'part' || section === 'place' || section === 'wire') && /[^:\s]:$/.test(line) && lines[i + 1]?.trim()) {
+      under = line.slice(0, -1)
       continue
     }
     if (section === 'part') {
       const [ref, says] = pair(line) ?? ['', line]
       rows.push({ kind: 'part', at, text: raw.trim(), ref, says, count: null, piece: null, doubt: null })
     } else if (section === 'place') {
-      const [ref, says] = pair(line) ?? /^(.+?)\s+((?:on|under|at|in|to)\s.+)$/i.exec(line)?.slice(1) as [string, string] | undefined ?? ['', line]
+      const said = /^(?:the\s+)?(.+?)\s+((?:on|under|underneath|at|in|to|behind|below|above)\s.+)$/i.exec(line)
+      const [ref, says] = pair(line) ?? (said ? [said[1]!.replace(GOES, ''), said[2]!] : ['', line])
       // Under a title such as "Underneath", a line doesn't say it again.
       const side = under && /^(on )?(top|the top|above|under|underneath|below|bottom|the bottom|front|the front|back|the back|rear)$/i.test(under) && !/\b(top|above|under\w*|below|bottom|front|rear|deck)\b/i.test(says.replace(/back to front/i, '')) ? `${under}, ` : ''
       rows.push(ref ? { kind: 'place', at, text: raw.trim(), ref, says: side + says, exact: null } : { kind: 'lost', at, text: raw.trim(), why: null })
     } else if (section === 'wire') {
-      const drawn = line.replace(DRAWN, ' → ').trim()
+      const [aside] = /(?<=\S)\s+\([^()]*\)$/.exec(line) ?? []
+      const remark = aside && !colorOf(aside.trim().slice(1, -1)) ? aside.trim().slice(1, -1).trim() : null
+      const drawn = (remark ? line.slice(0, -aside!.length) : line).replace(DRAWN, ' → ').trim()
       if (drawn === '→') continue
       for (const w of wiresIn(drawn)) {
         if (/^\s*[\u2500-\u257F]/.test(line)) w.from ||= from
-        rows.push({ kind: 'wire', at, text: raw.trim(), from: w.from, to: w.to, color: w.color, under: w.under ?? under })
+        rows.push({ kind: 'wire', at, text: raw.trim(), from: w.from, to: w.to, color: w.color, under: w.under ?? under, aside: remark })
         from = w.from
       }
     }

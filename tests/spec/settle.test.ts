@@ -107,6 +107,64 @@ describe('what it won’t guess', () => {
   })
 })
 
+describe('a line the robot can’t do as written', () => {
+  const place = (line: string, now: string) => about(read(WALL_STOPPER.replace(line, now)), now)[0]!
+  it('stays marked as different, however far it had to go', () => {
+    expect(place('chassis front', 'chassis front, 20 mm left')).toMatchObject({ state: 'check', unlike: true })
+    expect(place('under the chassis, 70 mm back', 'under the chassis, 170 mm back')).toMatchObject({ state: 'check', unlike: true })
+    expect(place('chassis, motor left', 'chassis, motor left, at the back')).toMatchObject({ state: 'check', unlike: true, note: 'The spec says “back”, but the only place it fits there is at the front.' })
+  })
+  it('isn’t one that only had a guess in it, or that says what’s true anyway', () => {
+    expect(place('chassis deck, 35 mm back', 'chassis deck')).toMatchObject({ state: 'check', unlike: false })
+    expect(place('chassis, motor left', 'under the chassis at the front, motor left')).toMatchObject({ state: 'ok', unlike: false, note: null })
+  })
+})
+
+describe('an end or a side, with no distance', () => {
+  const spot = (says: string, part = 'uno') => {
+    const plan = read(WALL_STOPPER.replace(part === 'uno' ? 'chassis deck, 35 mm back' : 'under the chassis, 70 mm back', says))
+    return { ...plan.robot.mounts.find((m) => m.port.startsWith(`${part}.`))!, f: about(plan, says)[0]! }
+  }
+  it('goes as near there as there’s room, and says the distance is a guess', () => {
+    const back = spot('on top at the back')
+    expect(back.to).toBe('chassis.deck')
+    expect(back.offset[0]).toBeLessThan(-0.02)
+    expect(back.f).toMatchObject({ state: 'check', unlike: false, note: 'The spec doesn’t say how far back, so it’s in the nearest clear spot.' })
+    expect(spot('under the chassis, front, centre', 'caster').offset[0]).toBeGreaterThan(0.03)
+    expect(spot('under the chassis, front, centre', 'caster').offset[1]).toBe(0)
+  })
+  it('turns a part by the side of it that’s named', () => {
+    expect(spot('chassis deck, 35 mm back, USB facing backwards')).toMatchObject({ turn: 0, f: { state: 'ok' } })
+    expect(spot('chassis deck, 35 mm back, with the USB socket pointing left').turn).toBe(270)
+    expect(spot('chassis deck, 35 mm back, facing backwards').turn).toBe(180)
+    const odd = spot('chassis deck, 35 mm back, sticker facing left')
+    expect(odd).toMatchObject({ turn: 0, f: { state: 'check', unlike: true } })
+    expect(odd.f.note).toContain('sticker')
+  })
+  it('isn’t the part it’s next to', () => {
+    const by = spot('on top at the back, behind the battery')
+    expect(by.to).toBe('chassis.deck')
+    expect(by.f.note).toContain('Nothing was done with “behind the battery”.')
+  })
+})
+
+describe('when nothing is left to answer', () => {
+  it('nothing is left waiting', () => {
+    const DRIVER = WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver')
+    for (const [text, answers] of [
+      [DRIVER, { 'part driver': '' }], [DRIVER.replace(/battery {6}under.*\n/, ''), { 'part driver': '', 'place battery': '' }],
+      [WALL_STOPPER.replace('left motor   chassis, motor left', 'left motor   on a spring'), { 'place left motor': '' }],
+    ] as const) {
+      const plan = read(text, answers)
+      expect(plan.findings.filter((f) => f.state === 'ask' || f.state === 'waits').map((f) => [f.text, f.state, f.note])).toEqual([])
+    }
+  })
+  it('a spec with no parts list doesn’t ask about its wires', () => {
+    const plan = read(WALL_STOPPER.replace(/## Parts[\s\S]*## Where/, '## Where'))
+    expect(plan.findings.filter((f) => f.state === 'ask')).toEqual([])
+  })
+})
+
 describe('answers', () => {
   const spec = WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver').replace('HC-SR04', 'HC-SR05').replace('driver STBY', 'driver XYZ')
   it('finish the robot', () => {

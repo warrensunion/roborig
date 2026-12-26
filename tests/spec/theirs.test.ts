@@ -91,7 +91,6 @@ describe('by someone who hadn’t', () => {
     expect(plan.task?.id).toBe('stop-before-wall')
     const { robot } = settled(['readme.md'], [
       ['part 2 Motor bracket', 'Leave it out'], ['place TT gear motor 1', 'motor left'],
-      ['place 63 mm wheel for TT motor 1', 'motor 1 (left), shaft left'], ['place 63 mm wheel for TT motor 2', 'motor 2 (right), shaft right'],
     ])
     expect(shape(robot)).toEqual(want)
   })
@@ -100,5 +99,44 @@ describe('by someone who hadn’t', () => {
     const parts = shape(plan.robot).parts
     expect(want.parts.filter((p) => !parts.includes(p) && !/^wheel/.test(p))).toEqual([])
     expect(asked(plan).filter((t) => !/^- (AO|BO|whls)/.test(t))).toEqual([])
+  })
+})
+
+// Another robot, by someone who had never seen the app or its guide. It drives with its back wheels, and our chassis has its
+// motors at the front, so it can't be copied exactly.
+describe('by someone who’d never seen any of this', () => {
+  for (const file of ['tables.md', 'bullets.md']) describe(file, () => {
+    const plan = read([file])
+    const about = (text: string) => plan.findings.find((f) => f.kind === 'place' && f.text.includes(text))!
+    const at = (part: string) => {
+      const [i] = Object.entries(plan.robot.parts).find(([, p]) => p.part === part)!
+      return plan.robot.mounts.find((m) => m.port.startsWith(`${i}.`))!
+    }
+    it('lists each part once, and knows them all', () => {
+      // The list in words doesn't give the wheels a line of their own.
+      expect(plan.findings.filter((f) => f.kind === 'part' && f.state !== 'ok').map((f) => f.text)).toEqual(file === 'tables.md' ? [] : ['- 2x 63mm wheel'])
+      expect(Object.values(plan.robot.parts).map((p) => p.part).sort()).toEqual(['ball-caster', 'battery-4xaa', 'chassis-2wd', 'hc-sr04', 'tb6612fng', 'tt-motor', 'tt-motor', 'uno-r3', 'wheel-tt', 'wheel-tt'])
+      expect(asked(plan)).toEqual([])
+    })
+    it('has every wire', () => {
+      expect(shape(plan.robot).nets).toEqual(shape(read(['tables.md']).robot).nets)
+      expect(plan.robot.wires).toHaveLength(20)
+      expect(plan.gaps).toEqual([])
+    })
+    it('puts things at the end the spec says, or says it couldn’t', () => {
+      expect(at('ball-caster').to).toMatch(/\.underside$/)
+      expect(at('ball-caster').offset[0]).toBeGreaterThan(0.03)
+      expect(at('uno-r3').offset[0]).toBeLessThan(-0.03)
+      // The USB socket is on the back of an Uno already.
+      expect(at('uno-r3').turn).toBe(0)
+      expect(at('tb6612fng').offset[1]).toBeGreaterThan(0.01)
+      expect(at('battery-4xaa')).toMatchObject({ offset: [0, 0], turn: 90 })
+      const motors = about(file === 'tables.md' ? 'left motor | under' : 'motors hang')
+      expect(motors).toMatchObject({ state: 'check', unlike: true })
+      expect(motors.note).toMatch(/says “back”, but .* at the front/)
+    })
+    it('puts nothing through anything else', () => {
+      expect(plan.findings.filter((f) => f.note?.includes('goes through')).map((f) => f.note)).toEqual([])
+    })
   })
 })
