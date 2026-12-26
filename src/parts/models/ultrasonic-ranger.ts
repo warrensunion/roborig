@@ -21,7 +21,7 @@ export function beam(halfAngle: number): Vec3[] {
 export const ultrasonicRanger: DeviceFactory = (ctx) => {
   const board = ctx.name('board')
   const rays = beam(ctx.param('halfAngle'))
-  const echo = ctx.output('ECHO')
+  const echo = ctx.digital('ECHO') ? ctx.output('ECHO') : ctx.drive('ECHO', 'VCC', 'GND', ctx.param('echoOhms'))
   ctx.add(new Resistor(ctx.node('VCC'), ctx.node('GND'), 5 / ctx.param('amps')))
   const supply = () => ctx.volts('VCC', 'GND')
   let powered = false

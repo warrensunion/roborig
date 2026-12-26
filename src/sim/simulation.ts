@@ -4,6 +4,7 @@
 // Within each physics step the chip runs until a pin changes, a part has something due, or
 // 100 µs pass.
 // The circuit then catches up to that exact moment, so no edge is ever missed or rounded.
+import { Switch } from '../circuits/elements.ts'
 import { Circuit, type Element } from '../circuits/solver.ts'
 import { Wiring } from '../circuits/wiring.ts'
 import { assemble, type Assembly, type PartLibrary } from '../core/assembly.ts'
@@ -145,6 +146,18 @@ export class Simulation {
       },
       volts: (pin, reference) => (sim.started ? sim.circuit.v[node(pin)]! - sim.circuit.v[node(reference)]! : 0),
       output: (pin) => sim.wiring.output(`${id}.${pin}`),
+      drive(pin, high, low, ohms) {
+        const [up, down] = [new Switch(node(high), node(pin), ohms), new Switch(node(pin), node(low), ohms)]
+        elements.push(up, down)
+        return {
+          set(to) {
+            up.closed = to === 'high'
+            down.closed = to === 'low'
+            // Read it back soon, or the pulse would come out up to a whole slice too long or short.
+            sim.slice = Math.round(MIN_SLICE * sim.hz)
+          },
+        }
+      },
       input: (pin, threshold, onChange) => sim.wiring.input(`${id}.${pin}`, threshold, onChange),
       connected: (pin) => sim.wiring.net(`${id}.${pin}`).pins.length > 1,
       digital: (pin) => sim.wiring.net(`${id}.${pin}`).logicOnly,

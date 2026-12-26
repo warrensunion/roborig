@@ -111,13 +111,13 @@ describe('4 x AA pack', () => {
 
 describe('HC-SR04', () => {
   const facing = (x: number) => TaskFile.parse({ ...emptyRoom, objects: [{ id: 'wall', shape: { type: 'box', size: [0.1, 2, 2] }, pos: [x + 0.05, 0, 1] }] })
-  const ranger = (task: TaskFile) => rig({
+  const ranger = (task: TaskFile, more: [string, string][] = []) => rig({
     parts: { sensor: 'hc-sr04', uno: 'uno-r3', logic: 'logic' }, extra: [{ ...supplyOf(9), id: 'logic' }], task, firmware: 'echo-timer',
     mounts: [['sensor.back', 'bench.edge'], ['uno.base', 'bench.top'], ['logic.base', 'bench.top']],
-    wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.5V', 'sensor.VCC'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.TRIG'], ['uno.D11', 'sensor.ECHO']],
+    wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.5V', 'sensor.VCC'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.TRIG'], ['uno.D11', 'sensor.ECHO'], ...more],
   })
-  const pulses = async (task: TaskFile) => {
-    const sim = await ranger(task)
+  const pulses = async (task: TaskFile, more?: [string, string][]) => {
+    const sim = await ranger(task, more)
     sim.run(1.6)
     const out = sim.takeSerial().trim().split(/\s+/).map(Number)
     sim.dispose()
@@ -134,6 +134,14 @@ describe('HC-SR04', () => {
     const spread = Math.sqrt(seen.reduce((a, b) => a + (b - mean) ** 2, 0) / seen.length)
     expect(spread).toBeGreaterThan(4)
     expect(spread).toBeLessThan(25)
+  })
+
+  it('reads the same on pins that can also measure volts, as many people wire it', async () => {
+    const mean = (seen: number[]) => seen.reduce((a, b) => a + b, 0) / seen.length
+    const task = facing(0.2 + 0.0008 + 0.0128 + 1)
+    const [plain, analog] = [await pulses(task), await pulses(task, [['uno.A0', 'sensor.TRIG'], ['uno.A1', 'sensor.ECHO']])]
+    expect(analog.length).toBe(plain.length)
+    within(mean(analog), mean(plain), 0.5)
   })
 
   it('gives its 38 ms no-echo pulse in an empty room', async () => {

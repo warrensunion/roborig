@@ -252,6 +252,11 @@
         "value": 0.015,
         "source": "elecfreaks",
         "as": "15 mA"
+      },
+      "echoOhms": {
+        "value": 100,
+        "source": "estimate",
+        "note": "An ordinary logic output; the datasheet doesn't give one. Only matters when ECHO shares a wire with an analog pin"
       }
     }
   }
