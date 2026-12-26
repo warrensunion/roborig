@@ -7,7 +7,7 @@ import { LIBRARY, libraryWith } from '../../src/parts/library.ts'
 import { goesThrough } from '../../src/cad/import/clash.ts'
 import { posesOf } from '../../src/cad/import/mount.ts'
 import { addPart, emptyRobot } from '../../src/app/build/robot.ts'
-import { bestSpot, seatsFor, withFaces } from '../../src/app/build/seats.ts'
+import { bestSpot, needs, seatsFor, withFaces } from '../../src/app/build/seats.ts'
 import { readJson } from '../bench.ts'
 
 const read = (id: string) => RobotFile.parse(readJson(`examples/${id}/robot.json`))
@@ -119,5 +119,29 @@ describe('a part of the person’s own', () => {
   it('goes on a robot standing on its underside', () => {
     const spot = bestSpot(start, library, plate)!
     expect(spot).toMatchObject({ port: 'underside', to: 'chassis-2wd.deck' })
+  })
+})
+
+describe('what a part with nowhere to go needs first', () => {
+  it('names what holds it, and not things held the same way', () => {
+    const says = (id: string) => needs(LIBRARY.get(id)!, LIBRARY)
+    expect(says('wheel-tt')).toBe('Goes on: TT gear motor, 1:48')
+    expect(says('arm-turret')).toBe('Goes on: MG996R servo')
+    expect(says('servo-mg996r')).toBe('Goes on: Arm base, or Arm turret')
+    expect(says('gripper-bare')).toBe('Goes on: Forearm, 66 mm')
+    expect(says('finger-notched')).toBe('Goes on: Gripper without fingers')
+    // Nothing shipped takes a micro servo by its flange.
+    expect(says('servo-sg90')).toBe('Goes on: a part of your own, from Shapes')
+  })
+})
+
+describe('a ball caster', () => {
+  it('goes under the back, where it holds up a two-wheeled robot', () => {
+    let robot = addPart(emptyRobot('Mine'), LIBRARY, LIBRARY.get('chassis-2wd')!, null).robot
+    for (const id of ['tt-motor', 'tt-motor', 'wheel-tt', 'wheel-tt']) robot = addPart(robot, LIBRARY, LIBRARY.get(id)!, bestSpot(robot, LIBRARY, LIBRARY.get(id)!)).robot
+    const spot = bestSpot(robot, LIBRARY, LIBRARY.get('ball-caster')!)!
+    expect(spot.to).toBe('chassis-2wd.underside')
+    expect(spot.offset[0]).toBeLessThan(-0.05)
+    expect(spot.offset[1]).toBe(0)
   })
 })

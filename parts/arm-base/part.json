@@ -117,22 +117,6 @@
   ],
   "ports": [
     {
-      "id": "turntable",
-      "body": "plate",
-      "kind": "servo-mount",
-      "pos": [
-        -0.01,
-        0,
-        0.036
-      ],
-      "quat": [
-        1,
-        0,
-        0,
-        0
-      ]
-    },
-    {
       "id": "deck",
       "body": "plate",
       "kind": "flat",
@@ -150,6 +134,22 @@
       "area": [
         0.075,
         0.05
+      ]
+    },
+    {
+      "id": "turntable",
+      "body": "plate",
+      "kind": "servo-mount",
+      "pos": [
+        -0.01,
+        0,
+        0.036
+      ],
+      "quat": [
+        1,
+        0,
+        0,
+        0
       ]
     }
   ]

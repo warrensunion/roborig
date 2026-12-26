@@ -80,8 +80,8 @@ export function seatsFor(robot: RobotFile, library: PartLibrary, part: PartFile,
   }))
 }
 
-/** The clear spot nearest the middle of one place, not hanging over its edge if that can be helped. The middle if there is none. */
-function clearest(robot: RobotFile, library: PartLibrary, part: PartFile, seat: Seat, turn: number): { spot: Spot; far: number } {
+/** The clear spot nearest the one wanted, from the middle of one place, not hanging over its edge if that can be helped. The middle if there is none. */
+function clearest(robot: RobotFile, library: PartLibrary, part: PartFile, seat: Seat, turn: number, want: readonly [number, number]): { spot: Spot; far: number } {
   const middle: Spot = { port: seat.port, to: seat.to, offset: [0, 0], turn }
   const [roomX, roomY] = seat.room
   if (!roomX && !roomY) return { spot: middle, far: 0 }
@@ -94,7 +94,7 @@ function clearest(robot: RobotFile, library: PartLibrary, part: PartFile, seat: 
   for (let i = -steps(roomX); i <= steps(roomX); i++) for (let j = -steps(roomY); j <= steps(roomY); j++) {
     const by = [i * GRID, j * GRID, 0]
     const over = mine.some((a) => seat.room.some((room, k) => a.min[k]! + by[k]! < -room - GRID || a.max[k]! + by[k]! > room + GRID))
-    const far = Math.hypot(by[0]!, by[1]!) + (over ? 1 : 0)
+    const far = Math.hypot(by[0]! - want[0], by[1]! - want[1]) + (over ? 1 : 0)
     if (far >= best.far - 1e-9) continue
     if (mine.some((a) => others.some((b) => by.every((d, k) => a.min[k]! + d < b.max[k]! - 1e-4 && a.max[k]! + d > b.min[k]! + 1e-4)))) continue
     best = { spot: { ...middle, offset: [+by[0]!.toFixed(6), +by[1]!.toFixed(6)] }, far }
@@ -107,9 +107,11 @@ export function bestSpot(robot: RobotFile, library: PartLibrary, part: PartFile)
   const poses = posesOf(robot, library)
   let best: { spot: Spot; cost: number } | null = null
   for (const seat of seatsFor(robot, library, part, null)) for (const turn of seat.room[0] ? [0, 90] : [0]) {
-    const { spot, far } = clearest(robot, library, part, seat, turn)
     const place = library.get(robot.parts[instanceOf(seat.to)]!.part)!.ports.find((p) => `${instanceOf(seat.to)}.${p.id}` === seat.to)!
     const at = placeOf(poses, instanceOf(seat.to), place)
+    // A caster holds up the end the driven wheels don't. Anything else is steadiest in the middle.
+    const back = part.category === 'wheel' ? -0.8 * seat.room[0] * Math.sign(rotate(at.quat, [1, 0, 0])[0]) : 0
+    const { spot, far } = clearest(robot, library, part, seat, turn, [back, 0])
     const { robot: next, instance } = addPart(robot, library, part, spot)
     const port = part.ports.find((p) => p.id === seat.port)!
     const cost = 100 * goesThrough(next, library, instance).length + 10 * (1 - standing(at, port))
@@ -121,4 +123,11 @@ export function bestSpot(robot: RobotFile, library: PartLibrary, part: PartFile)
     if (!best || cost < best.cost - 1e-9) best = { spot, cost }
   }
   return best?.spot ?? null
+}
+
+/** What has to be there first for a part with nowhere to go, such as a motor for a wheel. A part's first port is the one it's held by. */
+export function needs(part: PartFile, library: PartLibrary): string {
+  const [own] = part.ports
+  const names = [...library.values()].filter((p) => p.id !== part.id && p.ports.slice(1).some((q) => q.kind === own?.kind)).map((p) => p.name)
+  return `Goes on: ${names.length ? names.slice(0, 2).join(', or ') : 'a part of your own, from Shapes'}`
 }
