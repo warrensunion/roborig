@@ -106,7 +106,7 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     if (ends) {
       const [from, to] = ends
       if (from || to) out.push({ kind: 'wire', ...base, from, to, color: Object.hasOwn(COLORS, cell('color').toLowerCase()) ? COLORS[cell('color').toLowerCase()]! : null, under })
-      else out.push({ kind: 'lost', ...base })
+      else out.push({ kind: 'lost', ...base, why: null })
       continue
     }
     const [name, number] = [cell('part'), cell('number')]
@@ -115,11 +115,11 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     const place = cell('place')
     if (use && says) {
       const count = Number.parseInt(cell('count'), 10)
-      if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, count: 1 })
-      else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, count: count >= 1 ? count : null })
+      if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, count: 1, piece: null })
+      else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, count: count >= 1 ? count : null, piece: null })
     }
-    if (place) for (const ref of refs.length ? refs : [says]) out.push({ kind: 'place', ...base, ref, says: place })
-    if (!says && !place) out.push({ kind: 'lost', ...base })
+    if (place) for (const ref of refs.length ? refs : [says]) out.push({ kind: 'place', ...base, ref, says: place, exact: null })
+    if (!says && !place) out.push({ kind: 'lost', ...base, why: null })
   }
   return out
 }

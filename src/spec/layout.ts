@@ -67,7 +67,7 @@ export function readLayout(text: string): Draft {
     }
     endTable()
     if (raw.length > MOST.line) {
-      if (section !== 'notes' && section !== 'sketch') rows.push({ kind: 'lost', at, text: raw.trim() })
+      if (section !== 'notes' && section !== 'sketch') rows.push({ kind: 'lost', at, text: raw.trim(), why: null })
       continue
     }
     const line = tidy(raw.replace(/^\s*(?:[-*•+]|\d+[.)])\s+/, ''))
@@ -88,17 +88,17 @@ export function readLayout(text: string): Draft {
     }
     if (section === 'part') {
       const [ref, says] = pair(line) ?? ['', line]
-      rows.push({ kind: 'part', at, text: raw.trim(), ref, says, count: null })
+      rows.push({ kind: 'part', at, text: raw.trim(), ref, says, count: null, piece: null })
     } else if (section === 'place') {
       const [ref, says] = pair(line) ?? /^(.+?)\s+((?:on|under|at|in|to)\s.+)$/i.exec(line)?.slice(1) as [string, string] | undefined ?? ['', line]
-      rows.push(ref ? { kind: 'place', at, text: raw.trim(), ref, says } : { kind: 'lost', at, text: raw.trim() })
+      rows.push(ref ? { kind: 'place', at, text: raw.trim(), ref, says, exact: null } : { kind: 'lost', at, text: raw.trim(), why: null })
     } else if (section === 'wire') for (const w of wiresIn(line)) rows.push({ kind: 'wire', at, text: raw.trim(), ...w, under })
     else if (section === 'test') rows.push({ kind: 'test', at, text: raw.trim(), says: line })
     else if (section === 'sketch') (sketch ??= []).push(raw)
     else if (section !== 'notes') {
       const named = /^(?:name|robot)\s*:\s*(.+)$/i.exec(line)
       if (named) name = named[1]!
-      else rows.push({ kind: 'lost', at, text: raw.trim() })
+      else rows.push({ kind: 'lost', at, text: raw.trim(), why: null })
     }
   }
   endTable()

@@ -159,7 +159,7 @@ export function draftFrom(name: string | null, sheets: readonly Sheet[]): Draft 
     const found = rowsFrom(sheet.rows.slice(from), section, (row) => at(row + from))
     const used = found.filter((r) => r.kind !== 'lost')
     // A sheet about something else altogether, such as what things cost, is one thing to mention and not fifty.
-    if (!used.length && found.length > 1) rows.push({ kind: 'lost', at: sheet.name ?? `row ${from + 1}`, text: `${found.length} rows, starting “${found[0]!.text}”` })
+    if (!used.length && found.length > 1) rows.push({ kind: 'lost', at: sheet.name ?? `row ${from + 1}`, text: `${found.length} rows, starting “${found[0]!.text}”`, why: null })
     else rows.push(...found)
   }
   return draftOf(called ?? name, rows, null)

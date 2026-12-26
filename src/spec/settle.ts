@@ -1,5 +1,6 @@
 // Turns what a spec says into a robot. Every line ends up as something on the robot or as something a person is told about:
 // used as written, used with a guess worth checking, or waiting for an answer. Nothing is guessed without saying so.
+import { MATERIALS } from '../cad/looks.ts'
 import { nameOf, posesOf } from '../cad/import/mount.ts'
 import { goesThrough } from '../cad/import/clash.ts'
 import { emptyRobot, instanceOf, portOf, type Spot } from '../app/build/robot.ts'
@@ -42,6 +43,8 @@ export interface Plan {
 
 interface Thing { ref: string; says: string[]; instance: string; part: PartFile | null; row: Row; left: boolean; found: Finding }
 
+/** Starts an answer that asks for a part to be made from the CAD file, out of what comes after it. */
+export const MAKE = 'make:'
 const LEAVE: Choice = { value: '', label: 'Leave it out' }
 const TAKEN = new Set(Object.getOwnPropertyNames(Object.prototype))
 const portName = (port: string) => port.replace(/([A-Z])/g, ' $1').toLowerCase()
@@ -71,10 +74,22 @@ export function settle(draft: Draft, library: PartLibrary, tasks: readonly TaskF
   const byWords = finder(things)
   let robot: RobotFile = { ...emptyRobot(draft.name ?? 'My robot') }
   robot = placeAll(robot, things, byWords, draft, library, answers, foundFor, say)
-  const { wires, gaps } = wireUp(robot, things, byWords, draft, answers, foundFor, say)
+  const { wires, gaps } = wireUp(robot, things, byWords, bySide(robot, things, library), draft, answers, foundFor, say)
   robot = { ...robot, wires }
-  for (const r of draft.rows) if (r.kind === 'lost') say(foundFor(r), 'check', 'Couldn’t tell what this line is for, so it wasn’t used.')
+  for (const r of draft.rows) {
+    if (r.kind === 'lost') say(foundFor(r), r.why ? 'out' : 'check', r.why ?? 'Couldn’t tell what this line is for, so it wasn’t used.')
+    if (r.kind === 'stand') say(foundFor(r), r.doubt && !Object.hasOwn(answers, r.key) ? 'check' : 'ok', Object.hasOwn(answers, r.key) ? null : r.doubt, { key: r.key, ask: r.ask, choices: r.choices })
+  }
   return { robot, task: taskFor(draft, tasks, foundFor, say), sketch: draft.sketch, findings, gaps }
+}
+
+/** What a draft lists, for a CAD file that comes with it. */
+export function listedIn(draft: Draft, library: PartLibrary, answers: Answers): { ref: string; part: PartFile | null; placed: boolean }[] {
+  const scrap: Finding = { row: '', kind: 'part', at: '', text: '', state: 'ok', note: null, question: null, instances: [], wire: null }
+  const things = partsOf(draft, library, answers, () => ({ ...scrap, instances: [] }), () => undefined)
+  const byWords = finder(things)
+  const placed = new Set(draft.rows.flatMap((r) => (r.kind === 'place' ? [byWords(tokens(r.ref))?.thing] : [])))
+  return things.map((t) => ({ ref: t.ref, part: t.part, placed: placed.has(t) }))
 }
 
 type FoundFor = (row: Row) => Finding
@@ -96,14 +111,15 @@ function partsOf(draft: Draft, library: PartLibrary, answers: Answers, foundFor:
     const chosen = answer ? library.get(answer) ?? null : null
     const others = [...new Set([...match.others, ...(match.part ? [match.part] : [])])]
     const rest = [...library.values()].filter((p) => !others.includes(p))
-    const question: Question = { key, ask: `Which part is “${name}”?`, choices: [...others, ...rest].map((p) => ({ value: p.id, label: p.name })).concat(LEAVE) }
+    const shapes = row.piece === null ? [] : Object.entries(MATERIALS).map(([m, { label }]) => ({ value: `${MAKE}${m}`, label: `Use its own shape, in ${label.replace(/^(?!PLA)./, (c) => c.toLowerCase())}` }))
+    const question: Question = { key, ask: `Which part is “${name}”?`, choices: [...others.map((p) => ({ value: p.id, label: p.name })), ...shapes, ...rest.map((p) => ({ value: p.id, label: p.name })), LEAVE] }
     const left = answer === ''
     if (left) {
       part = null
       say(found, 'out', 'You left this out.', question)
     } else if (chosen) {
       part = chosen
-      say(found, 'ok', chosen === match.part ? null : `You chose the ${chosen.name} for this.`, question)
+      say(found, 'ok', chosen === match.part ? null : row.piece !== null && chosen.category === 'custom' ? 'Uses its own shape from the CAD file.' : `You chose the ${chosen.name} for this.`, question)
     } else say(found, match.state, match.note, match.state === 'ok' ? null : question)
     if (part?.category === 'board') {
       if (board) {
@@ -147,6 +163,24 @@ function finder(things: readonly Thing[]): Finder {
   }
 }
 
+/** Finds "left motor" when the parts are only called motor 1 and motor 2, by where they ended up. */
+function bySide(robot: RobotFile, things: readonly Thing[], library: PartLibrary): Finder {
+  const poses = posesOf(robot, library)
+  const y = (t: Thing) => poses.get(`${t.instance}.${t.part!.bodies[0]!.id}`)?.pos[1] ?? 0
+  const pairs = things.filter((t) => t.part && Object.hasOwn(robot.parts, t.instance) && Math.abs(y(t)) > 0.005)
+  return (words) => {
+    const side = words.includes('left') ? 1 : words.includes('right') ? -1 : 0
+    if (!side) return null
+    const rest = words.filter((w) => w !== 'left' && w !== 'right')
+    const there = pairs.filter((t) => Math.sign(y(t)) === side)
+    for (let to = rest.length; to > 0; to--) for (let from = 0; from < to; from++) {
+      const some = there.filter((t) => isNameOf(rest.slice(from, to), t.part!))
+      if (some.length === 1) return { thing: some[0]!, rest: without(rest, [from, to]) }
+    }
+    return null
+  }
+}
+
 function placeAll(start: RobotFile, things: Thing[], byWords: Finder, draft: Draft, library: PartLibrary, answers: Answers, foundFor: FoundFor, say: Say): RobotFile {
   let robot = start
   const rowsFor = new Map<Thing, Extract<Row, { kind: 'place' }>>()
@@ -177,7 +211,9 @@ function placeAll(start: RobotFile, things: Thing[], byWords: Finder, draft: Dra
   }
 
   const waiting = things.filter((t) => t.part)
-  const base = baseOf(waiting, rowsFor, byWords)
+  // If what holds everything isn't known yet, nothing can go anywhere.
+  const unknown = things.some((t) => !t.part && !t.left && isBase(rowsFor.get(t)?.says ?? 'x'))
+  const base = unknown ? null : baseOf(waiting, rowsFor, byWords)
   if (base) {
     waiting.splice(waiting.indexOf(base.thing), 1)
     put(base.thing, null)
@@ -242,8 +278,10 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   const answer = Object.hasOwn(answers, key) ? answers[key]! : null
   if (answer === '') return { state: 'out', exact: true, spot: null, note: `You left the ${t.ref} off.`, question }
   const chosen = answer ? seats.find((s) => s.to === answer) : undefined
+  const { exact } = row ?? { exact: null }
   const where = row ? readWhere(row.says) : null
-  const holder = where && byWords(where.words, t)
+  const on = exact && things.find((o) => o.ref === exact.on)
+  const holder = on ? { thing: on, rest: [] } : where && byWords(where.words, t)
   if (answer && !chosen && things.some((o) => o.instance === instanceOf(answer) && o.part && !Object.hasOwn(robot.parts, o.instance))) return waits
   if (holder && !chosen) {
     if (holder.thing.left) return { ...waits, state: seats.length ? 'ask' : 'waits', exact: true, note: `The ${holder.thing.ref} was left out, so this needs another place.`, question }
@@ -268,6 +306,11 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
 
   const here = seats.filter((s) => instanceOf(s.to) === holder.thing.instance)
   if (!here.length) return { ...waits, state: 'ask', exact: true, note: `The ${t.ref} doesn’t fit on the ${holder.thing.ref}, or something is there already.`, question: { ...question, choices: seats.length ? question.choices : [LEAVE] } }
+  const measured = exact && here.find((s) => portOf(s.to) === exact.port)
+  if (measured) {
+    const offset = exact.offset.map((v, i) => Math.max(-measured.room[i]!, Math.min(measured.room[i]!, v))) as [number, number]
+    return { state: exact.doubt ? 'check' : 'ok', exact: true, spot: { port: measured.port, to: measured.to, offset, turn: exact.turn }, note: exact.doubt, question: null }
+  }
   const words = holder.rest.filter((w) => !JOINING.has(w))
   const fits = (s: Seat, among: readonly string[]) => among.filter((w) => wordsFor(portOf(s.to)).includes(w)).length
   const most = Math.max(...here.map((s) => fits(s, words)))
@@ -326,7 +369,7 @@ function turnFor(robot: RobotFile, library: PartLibrary, part: PartFile, spot: S
   return [0, 90, 180, 270].reduce((a, b) => (ahead(b) > ahead(a) + 1e-9 ? b : a))
 }
 
-function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, draft: Draft, answers: Answers, foundFor: FoundFor, say: Say): { wires: RobotFile['wires']; gaps: string[] } {
+function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, onSide: Finder, draft: Draft, answers: Answers, foundFor: FoundFor, say: Say): { wires: RobotFile['wires']; gaps: string[] } {
   const wires: RobotFile['wires'] = []
   const on = new Set<string>()
   /** Pins that a line is about, even if the wire isn't there yet. */
@@ -341,7 +384,8 @@ function wireUp(robot: RobotFile, things: readonly Thing[], byWords: Finder, dra
     const whole = answer ? things.find((t) => answer.startsWith(`${t.instance}.`)) : undefined
     if (whole?.part?.pins.some((p) => `${whole.instance}.${p.id}` === answer)) return { end: { ref: answer! }, thing: whole }
     if (!says.trim()) return { end: { state: 'ask', note: 'This wire only has one end.', question: { key, ask: 'Where does the other end go?', choices: everyPin(other) } }, thing: null }
-    const hit = nameIn(says, byWords) ?? bare(says, things, under)
+    const sided = nameIn(says, onSide)
+    const hit = nameIn(says, byWords) ?? (sided && { ...sided, note: `Took this to be the ${sided.thing.ref}, which is the one on the ${/left/i.test(says) ? 'left' : 'right'}.` }) ?? bare(says, things, under)
     if (!hit) return { end: { state: 'ask', note: `Nothing in the parts list is called “${says.trim()}”.`, question: { key, ask: `Which pin is “${says.trim()}”?`, choices: everyPin(other) } }, thing: null }
     const { thing, pin } = hit
     if ('note' in hit && typeof hit.note === 'string' && !answer) say(found, 'check', hit.note, { key, ask: `Which pin is “${says.trim()}”?`, choices: everyPin(other) })
