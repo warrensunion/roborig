@@ -24,6 +24,8 @@
 
 .spec-head { display: grid; gap: 3px; }
 .spec-head .builder-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* Only there to notice a click anywhere in it. */
+.spec-whole { display: contents; }
 .spec-state { display: grid; gap: 8px; }
 .spec-state strong { font-weight: 600; }
 /* One mark for each line of the spec, in order. */
@@ -63,9 +65,10 @@
 .spec-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .spec-do:empty { display: none; }
 .spec-do button:not(.link) { height: 28px; padding: 0 10px; font-size: 13px; }
-.spec-ask { display: grid; justify-items: start; gap: 7px; width: min(300px, 100%); }
+.spec-ask { display: grid; justify-items: start; gap: 7px; }
 .spec-ask > p:first-child { font-weight: 560; }
-.spec-near { display: flex; flex-wrap: wrap; gap: 6px; }
+.spec-near { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.spec-lines .spec-near select { width: min(210px, 100%); }
 .spec-near button { height: auto; min-height: 30px; padding: 4px 10px; font-size: 13px; text-align: left; white-space: normal; }
 .spec-near button[aria-pressed='true'] { border-color: var(--mat); background: #e7eeeb; }
 .spec-lines select { width: 100%; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font-size: 13px; }
@@ -74,4 +77,5 @@
 .spec-more ul { margin: 5px 0; padding-left: 18px; font-size: 13px; }
 .spec-more .fault .link { color: var(--fault); }
 .spec-more p, .spec-next { color: var(--soft); }
+.spec-test { flex-wrap: wrap; font-size: 13px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

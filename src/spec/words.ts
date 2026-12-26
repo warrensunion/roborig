@@ -2,10 +2,18 @@
 
 const UNITS = /^(\d+(?:[.:]\d+)*)(mm|cm|in|m|v|a|ma|ah|mah|g|kg|w|rpm|x)$/
 
+const SHORT: Record<string, string> = { mtr: 'motor', mtrs: 'motors', whl: 'wheel', whls: 'wheels', bat: 'battery', batt: 'battery', drv: 'driver', brd: 'board', fwd: 'forward', btm: 'bottom', ctr: 'centre', cl: 'centre line' }
+/** Writes out the short forms people use in notes, and drops the "'s" of "the deck's left side". */
+export const spell = (text: string): string => text.replace(/(?<=[a-z0-9])['’]s(?![a-z])/gi, '').replace(/(?<![a-z0-9])[a-z]{2,4}(?![a-z0-9])/gi, (w) => (Object.hasOwn(SHORT, w.toLowerCase()) ? SHORT[w.toLowerCase()]! : w))
+
 /** Lower-case words and numbers. A number keeps its dot or colon, and comes apart from its unit. */
-export const tokens = (text: string): string[] => text.toLowerCase().normalize('NFKC').replace(/×/g, 'x').split(/[^a-z0-9.:]+/)
+export const tokens = (text: string): string[] => spell(text).toLowerCase().normalize('NFKC').replace(/×/g, 'x').split(/[^a-z0-9.:]+/)
   .flatMap((t) => t.split(/(?<!\d)[.:]+|[.:]+(?!\d)/)).filter(Boolean)
   .flatMap((t) => UNITS.exec(t)?.slice(1) ?? [t])
+
+export const hasDigit = (t: string) => /\d/.test(t)
+/** Without a plural. */
+export const single = (said: readonly string[]) => said.map((t) => (t.length > 3 && /[a-z]s$/.test(t) && !/(ss|is|us|sis)$/.test(t) && !hasDigit(t) ? t.slice(0, -1) : t))
 
 /** The words of `part` one after another somewhere in `all`, however they're split up: "HC SR04" is "hc-sr04". Null if they aren't there. */
 export function find(all: readonly string[], part: readonly string[]): [number, number] | null {

@@ -1,0 +1,50 @@
+# Wallflower
+
+## Parts
+deck          clear acrylic chassis plate from a 2WD car kit
+motor_left    TT gearmotor, yellow, 1:48
+motor_right   TT gearmotor, yellow, 1:48
+wheel_left    63 mm wheel from the 2WD car kit
+wheel_right   63 mm wheel from the 2WD car kit
+caster        ball caster
+cells         battery holder with two 18650 cells in series
+uno           Arduino Uno R3
+driver        SparkFun TB6612FNG motor driver breakout
+sonar         HC-SR04 ultrasonic sensor
+
+## Where things go
+deck          base
+motor_left    on the deck's left motor bracket, left side
+motor_right   on the deck's right motor bracket, right side
+wheel_left    on motor_left's shaft, outer (left) side
+wheel_right   on motor_right's shaft, outer (right) side
+caster        under the deck, centre line, 70 mm back
+cells         under the deck, centre line, 5 mm back
+uno           on top of the deck, centre line, 35 mm back
+driver        on top of the deck, centre line, 35 mm forward, turned 180
+sonar         on the deck's front edge, in the sensor mount, facing forward
+
+## Wiring
+cells +       uno VIN
+cells +       driver VM
+cells -       uno GND
+cells -       driver GND
+uno 5V        driver VCC
+uno 5V        sonar VCC
+sonar GND     uno GND
+uno D5        driver PWMA
+uno D4        driver AIN1
+uno D2        driver AIN2
+uno D6        driver PWMB
+uno D7        driver BIN1
+uno D8        driver BIN2
+uno D9        driver STBY
+uno D12       sonar TRIG
+uno D11       sonar ECHO
+driver AO1    motor_left +
+driver AO2    motor_left -
+driver BO1    motor_right +
+driver BO2    motor_right -
+
+## Test
+Drive straight at a wall and stop before hitting it.

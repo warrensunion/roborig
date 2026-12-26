@@ -3,7 +3,7 @@
 import type { PartLibrary } from '../core/assembly.ts'
 import type { PartFile } from '../core/format.ts'
 import { FILLER, NAMES } from './names.ts'
-import { apart, find, tokens, without } from './words.ts'
+import { apart, find, hasDigit, single, tokens, without } from './words.ts'
 
 export interface Match {
   /** `ok` is the part's own name, `check` is a good guess, and with `ask` there's no telling. */
@@ -16,7 +16,7 @@ export interface Match {
   count: number
 }
 
-const namesOf = (p: PartFile) => (Object.hasOwn(NAMES, p.id) ? NAMES[p.id]! : { same: [], loose: [] })
+const namesOf = (p: PartFile) => ({ also: [], ...(Object.hasOwn(NAMES, p.id) ? NAMES[p.id]! : { same: [], loose: [] }) })
 /** Worked out once for each part, because a long spec asks thousands of times. */
 function once<T>(work: (p: PartFile) => T): (p: PartFile) => T {
   const done = new WeakMap<PartFile, { is: T }>()
@@ -27,19 +27,36 @@ function once<T>(work: (p: PartFile) => T): (p: PartFile) => T {
   }
 }
 const sameNames = once((p) => [p.name, p.id, ...namesOf(p).same].map(tokens))
-const hasDigit = (t: string) => /\d/.test(t)
 /** A summary may name another part to compare, so its numbers don't count. */
-const known = once((p) => new Set([p.name, p.id, p.category, ...namesOf(p).same, ...namesOf(p).loose].flatMap(tokens).concat(tokens(p.summary).filter((t) => !hasDigit(t)))))
-const everyName = once((p) => new Set([...sameNames(p), ...namesOf(p).loose.map(tokens)].map((n) => single(n).join(''))))
+const known = once((p) => new Set([p.name, p.id, p.category, ...namesOf(p).same, ...namesOf(p).loose, ...namesOf(p).also].flatMap(tokens).concat(tokens(p.summary).filter((t) => !hasDigit(t))).flatMap((t) => [t, ...single([t])])))
+const everyName = once((p) => new Set([...sameNames(p), ...[...namesOf(p).loose, ...namesOf(p).also].map(tokens)].map((n) => single(n).join(''))))
+/** What it goes by, without what its summary happens to mention. */
+const goesBy = once((p) => new Set([p.name, ...namesOf(p).same, ...namesOf(p).loose].flatMap((n) => single(tokens(n)))))
 /** Whether these words are a name for this part, and nothing more. */
 export const isNameOf = (words: readonly string[], part: PartFile): boolean => everyName(part).has(single(words).join(''))
 const quoted = (words: readonly string[]) => `“${words.join(' ')}”`
 
-/** Words that aren't about this part, once its longest name is taken out. Null if none of these names is there. */
-function leftOver(said: readonly string[], names: readonly string[][], fits: ReadonlySet<string>): string[] | null {
-  const hit = names.filter((n) => find(said, n)).sort((a, b) => b.join('').length - a.join('').length)[0]
-  if (!hit) return null
-  return without(said, find(said, hit)!).filter((t) => !fits.has(t) && !FILLER.has(t))
+/** Finds a part's name in what's said. `all` is in order, and `any` takes "wheel, 63 mm" for "63 mm wheel". */
+type Look = (said: readonly string[], name: readonly string[]) => string[] | null
+const all: Look = (said, name) => {
+  const at = find(said, name)
+  return at && without(said, at)
+}
+const any: Look = (said, name) => {
+  const rest = [...said]
+  for (const w of name) {
+    const at = rest.indexOf(w)
+    if (at < 0) return null
+    rest.splice(at, 1)
+  }
+  return name.length > 1 ? rest : null
+}
+
+/** The longest of these names that's there, and the words that aren't about this part once it's taken out. */
+function named(said: readonly string[], names: readonly string[][], fits: ReadonlySet<string>, look: Look): { left: string[]; size: number } | null {
+  const size = (n: readonly string[]) => n.join('').length
+  const hit = names.filter((n) => look(said, n)).sort((a, b) => size(b) - size(a))[0]
+  return hit ? { left: look(said, hit)!.filter((t) => !fits.has(t) && !FILLER.has(t)), size: size(hit) } : null
 }
 
 const COUNT = [/^\s*(\d{1,2})\s*(?:x|×|pcs|off)\s+/i, /^\s*(\d{1,2})\s+(?=[a-z])/i, /\s*[(,]?\s*(?:x|×|qty:?)\s*(\d{1,2})\s*\)?\s*$/i, /\s*\(\s*(\d{1,2})\s*x?\s*\)\s*$/i] as const
@@ -54,9 +71,6 @@ function counted(says: string): { rest: string; count: number } | null {
   return word ? { rest: says.slice(word[0].length), count: WORDS[word[1]!.toLowerCase()]! } : null
 }
 
-/** Without a plural, which no part's name has. */
-const single = (said: readonly string[]) => said.map((t) => (t.length > 3 && /[a-z]s$/.test(t) && !/(ss|is|us|sis)$/.test(t) && !hasDigit(t) ? t.slice(0, -1) : t))
-
 export function matchPart(says: string, library: PartLibrary): Match {
   const whole = matchWords(says, library)
   const several = counted(says)
@@ -68,14 +82,16 @@ export function matchPart(says: string, library: PartLibrary): Match {
 
 function matchWords(says: string, library: PartLibrary): Match {
   const said = single(tokens(says))
-  const all = [...library.values()]
+  const parts = [...library.values()]
   const answer = (state: Match['state'], part: PartFile | null, note: string | null, others: PartFile[] = []): Match => ({ state, part, note, others, count: 1 })
-  const near = nearest(said, all)
+  const near = nearest(said, parts)
 
-  const exact = all.flatMap((part) => {
-    const left = leftOver(said, sameNames(part).map(single), known(part))
-    return left ? [{ part, left, size: Math.max(...sameNames(part).map(single).filter((n) => find(said, n)).map((n) => n.join('').length)) }] : []
+  const exactly = (look: Look) => parts.flatMap((part) => {
+    const hit = named(said, sameNames(part).map(single), known(part), look)
+    return hit ? [{ part, ...hit }] : []
   }).sort((a, b) => a.left.length - b.left.length || b.size - a.size)
+  const inOrder = exactly(all)
+  const exact = inOrder.length ? inOrder : exactly(any)
   const [best, second] = exact
   if (best) {
     const odd = best.left.filter(hasDigit)
@@ -83,7 +99,8 @@ function matchWords(says: string, library: PartLibrary): Match {
     if (second && second.left.length === best.left.length && second.size === best.size) return answer('ask', null, 'That could be more than one of our parts.', exact.map((e) => e.part))
     return best.left.length ? answer('check', best.part, `Read as the ${best.part.name}. Nothing was done with ${quoted(best.left)}.`, near) : answer('ok', best.part, null, near)
   }
-  const loose = all.filter((p) => leftOver(said, namesOf(p).loose.map(tokens).map(single), known(p))?.length === 0)
+  const loosely = (look: Look) => parts.filter((p) => named(said, namesOf(p).loose.map(tokens).map(single), known(p), look)?.left.length === 0)
+  const loose = [loosely(all), loosely(any)].find((l) => l.length) ?? []
   if (loose.length === 1) return answer('check', loose[0]!, `The spec doesn’t say which one, so this is the only one we have: ${loose[0]!.name}.`, near)
   if (loose.length) return answer('ask', null, 'We have more than one of those.', loose)
   return answer('ask', null, said.length ? `We don’t have “${says.trim()}”.` : 'The spec doesn’t say which part this is.', near)
@@ -95,7 +112,7 @@ function nearest(said: readonly string[], all: readonly PartFile[]): PartFile[] 
   const codes = [...said.filter(hasDigit), text].filter((c) => c.length > 3)
   const score = (p: PartFile) => {
     const far = Math.min(...sameNames(p).map((n) => n.join('')).filter(hasDigit).flatMap((n) => codes.map((c) => apart(c, n) / Math.max(c.length, n.length))), 1)
-    const shared = said.filter((t) => t.length > 2 && !FILLER.has(t) && known(p).has(t)).length
+    const shared = said.filter((t) => t.length > 2 && !FILLER.has(t) && goesBy(p).has(t)).length
     return (far <= 0.34 ? 10 * (1 - far) : 0) + shared
   }
   return all.map((p) => [score(p), p] as const).filter(([s]) => s > 0).sort(([a], [b]) => b - a).slice(0, 5).map(([, p]) => p)

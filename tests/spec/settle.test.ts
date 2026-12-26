@@ -4,7 +4,7 @@ import { assemble } from '../../src/core/assembly.ts'
 import { TaskFile } from '../../src/core/format.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { readLayout } from '../../src/spec/layout.ts'
-import { sayGap, settle, type Answers } from '../../src/spec/settle.ts'
+import { NEAR, sayGap, settle, type Answers } from '../../src/spec/settle.ts'
 import { ORIGINAL, shape, WALL_STOPPER } from './words.ts'
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
@@ -44,6 +44,13 @@ describe('what it won’t guess', () => {
     expect(part?.state).toBe('ask')
     expect(part?.question?.choices[0]?.value).toBe('hc-sr04')
     expect(plan.robot.parts.sensor).toBeUndefined()
+  })
+  it('only suggests parts that go by one of its words', () => {
+    // A battery's summary says it can run a motor, which doesn't make it a motor bracket.
+    const [part] = about(read(WALL_STOPPER.replace('driver       TB6612FNG', 'driver       Motor bracket')), 'Motor bracket')
+    const near = part!.question!.choices.filter((c) => c.group === NEAR).map((c) => c.value)
+    expect(near).toContain('tt-motor')
+    expect(near.join()).not.toMatch(/battery|chassis/)
   })
   it('names a wire that goes nowhere', () => {
     const plan = read(WALL_STOPPER.replace('uno D9          driver STBY', 'uno D9'))

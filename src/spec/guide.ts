@@ -44,20 +44,26 @@ export const RULES = `A build spec is plain text with a heading for each section
 
 ## Parts
 One line for each part: what this spec calls it, two or more spaces, then what it is.
+The number printed on it says best which part it is.
 
 ## Where things go
-One line for each part: its name, two or more spaces, then what it's on and which side.
-Say how far from the middle with "35 mm back", "forward", "left" or "right", and "turned 90" if it's turned.
-The part that holds everything else has "base".
+One line for each part: its name, two or more spaces, then what it's on and which side of it,
+such as "top of the chassis", "under the chassis", "chassis front" or "left motor, left shaft".
+If it could sit anywhere on that side, say how far from the middle: "35 mm back", "20 mm left".
+If it's turned, say how far, seen from above: "turned 180", "turned 90 clockwise".
+The part that holds everything else needs no line here.
 
 ## Wiring
 One line for each wire: a part and its pin, two or more spaces, then a part and its pin.
+Use the names printed on the part, such as D5, VIN or +. For a board with more than one GND, any will do.
 
 ## Test
 What to try it on, in one line.
 
 ## Code
-The Arduino sketch, if there is one, between lines of \`\`\`.`
+The Arduino sketch, between lines of \`\`\`.
+
+Leave out any section you have nothing for.`
 
 const spaced = (port: string) => port.replace(/([A-Z])/g, ' $1').toLowerCase()
 

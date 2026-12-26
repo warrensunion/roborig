@@ -1,0 +1,11 @@
+Ref,Qty,Description,Source,Mounted On,Offset Fwd of Plate Centre (mm),Lateral,Orientation / Fitting Notes
+CH1,1,"Chassis plate, clear acrylic",2WD car kit,-,0,centre,Main body; all offsets measured from its middle (+ = forward / - = rearward)
+M1,1,"TT gearmotor, yellow, 1:48",2WD car kit,Left motor bracket,,left side,Bolted to bracket
+M2,1,"TT gearmotor, yellow, 1:48",2WD car kit,Right motor bracket,,right side,Bolted to bracket
+W1,1,"Wheel, 63 mm dia",2WD car kit,M1 output shaft,,left side,Pushed onto the shaft pointing away from body
+W2,1,"Wheel, 63 mm dia",2WD car kit,M2 output shaft,,right side,Pushed onto the shaft pointing away from body
+CA1,1,Ball caster,,Underside of plate,-70,centre line,Supports rear end
+BT1,1,"Battery holder, 2 x 18650 in series (with cells)",,Underside of plate,-5,centre line,
+U1,1,Arduino Uno R3,,Top of plate,-35,centre line,
+U2,1,TB6612FNG motor driver breakout (SparkFun),SparkFun,Top of plate,35,centre line,Rotated 180 deg (back to front) so motor pins face the motors
+S1,1,HC-SR04 ultrasonic sensor,,"Front edge of plate, top (sensor mounting spot)",,centre line,Looking forward

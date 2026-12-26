@@ -9,7 +9,7 @@ import type { StageScene } from '../app/stage/scene.ts'
 import { compare, openPins, putAllBack, putBack, type Compared, type Mark } from './compare.ts'
 import { canMake } from './job.ts'
 import { becomes } from './say.ts'
-import { MAKE, NEAR, type Finding, type Question } from './settle.ts'
+import { MAKE, NEAR, type Choice, type Finding, type Question } from './settle.ts'
 import { planFor, type Spec } from './spec.ts'
 import { Pick } from './Start.tsx'
 
@@ -21,16 +21,16 @@ type Filter = 'all' | 'ask' | 'check' | 'changed'
 
 const wording = (f: Finding) => `${f.text} ${f.note}`
 /** A line nothing on the robot came from, for now. */
-const unused = (f: Finding) => f.state === 'check' && f.kind !== 'stand' && !f.wire && !f.instances.length
+const unused = (f: Finding) => f.state === 'check' && f.kind !== 'stand' && !f.wire && !f.instances.length && !f.task
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 interface Props {
   session: Session; state: State; spec: Spec; build: Build; scene: StageScene | null; busy: boolean
   onAnswer: (key: string, value: string, piece: number | null, name: string) => void
-  onFiles: (files: File[]) => void; onAnother: () => void; onProblem: (what: string | null) => void; onSketch: () => void
+  onFiles: (files: File[]) => void; onAnother: () => void; onSentences: (file: string) => void; onProblem: (what: string | null) => void; onSketch: () => void
 }
 
-export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFiles, onAnother, onProblem, onSketch }: Props) {
+export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFiles, onAnother, onSentences, onProblem, onSketch }: Props) {
   const { robot, library, task } = state
   const [filter, setFilter] = useState<Filter | null>(null)
   const { draft, plan } = useMemo(() => planFor(spec.sources, library, TASKS, spec.answers), [spec, library])
@@ -76,11 +76,20 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
       onProblem((e as Error).message)
     }
   }
+  const sentences = lines.filter((l) => l.as === 'check' && unused(l.f) && l.f.text.split(/\s+/).length > 7)
+  const writer = spec.sources.find((s) => s.kind === 'written' && sentences.some(({ f }) => s.draft.rows.some((r) => r.text === f.text)))
+  // An answered question goes away, and the keyboard's place on the page would go with it.
+  const top = useRef<HTMLDivElement>(null)
+  const acted = useRef(false)
+  useEffect(() => {
+    if (acted.current && (!document.activeElement || document.activeElement === document.body)) top.current?.focus({ preventScroll: true })
+    acted.current = false
+  }, [spec, robot])
   const extras = extra.parts.length + extra.wires.length
   const list = new Intl.ListFormat('en')
 
   return (
-    <>
+    <div className="spec-whole" onClickCapture={() => (acted.current = true)} onChangeCapture={() => (acted.current = true)}>
       <header className="spec-head">
         <h2>{robot.name}</h2>
         <p>From {list.format(spec.sources.map((s) => s.file))}</p>
@@ -90,11 +99,12 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
         </div>
       </header>
 
-      <div className="spec-state" role="status">
+      <div className="spec-state" role="status" ref={top} tabIndex={-1}>
         <p><strong>{verdict({ asks, gaps: gaps.length, checks, unused: lines.filter((l) => l.as === 'check' && unused(l.f)).length, changed, out, extras, empty: isEmpty(robot) })}</strong>{waits > 0 && ` ${count(waits, 'line is', 'lines are')} waiting for ${asks === 1 ? 'that answer' : 'those answers'}.`}</p>
         <div className="spec-bar" aria-hidden="true">{lines.map(({ f, as }) => <i key={f.row} data-as={as} />)}</div>
       </div>
 
+      {writer && sentences.length > 1 && <p className="spec-all">{sentences.length} lines are whole sentences, which RoboRig can’t read. <button type="button" className="link" onClick={() => onSentences(writer.file)}>Have Claude Code read them</button></p>}
       <div className="spec-filter" role="group" aria-label="Lines to show">
         {([['all', 'Every line', lines.length], ['ask', 'Needs you', need], ['check', 'To check', checks], ['changed', 'Not as written', changed]] as const).map(([id, title, n]) => (
           (id === 'all' || n > 0) && <button key={id} type="button" aria-pressed={showing === id} onClick={() => setFilter(id)}>{title} <span>{n}</span></button>
@@ -158,8 +168,15 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
           }}>{p.message}</button></li>)}</ul>
         </section>
       )}
+      {!need && !waits && !plan.task && !isEmpty(robot) && (
+        <label className="choice spec-test"><span>Your spec doesn’t say what to test it on</span>
+          <select value={task.id} onChange={(e) => session.chooseTask(TASKS.find((t) => t.id === e.target.value)!)}>
+            {TASKS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+          </select>
+        </label>
+      )}
       {!need && !waits && !state.uploaded && state.build.state !== 'building' && !isEmpty(robot) && <p className="spec-next">It has no program yet, so nothing will move. <button type="button" className="link" onClick={onSketch}>Write one</button></p>}
-    </>
+    </div>
   )
 }
 
@@ -230,18 +247,24 @@ function Line({ f, as, becomes, chosen, busy, missing, shapes, answer, onPick, o
 /** The likeliest answers as buttons, and the rest in a list. */
 function Ask({ question: { ask, choices }, shapes, answer, busy, onAnswer }: { question: Question; shapes: boolean; answer: string | null; busy: boolean; onAnswer: (value: string) => void }) {
   const usable = choices.filter((c) => shapes || !c.value.startsWith(MAKE))
-  const near = usable.filter((c) => c.group === NEAR).slice(0, 3)
-  const rest = usable.filter((c) => !near.includes(c))
+  const few = usable.length <= 5 && usable.every((c) => !c.group)
+  const near = few ? usable : usable.filter((c) => c.group === NEAR).slice(0, 3)
+  const leave = few ? undefined : usable.find((c) => !c.value)
+  const rest = usable.filter((c) => !near.includes(c) && c !== leave)
   const groups = [...new Set(rest.map((c) => c.group))]
+  const button = (c: Choice) => <button key={c.value} type="button" disabled={busy} aria-pressed={answer === c.value} onClick={() => onAnswer(c.value)}>{c.label}</button>
   const option = (c: (typeof rest)[number]) => <option key={c.value} value={c.value}>{c.label}</option>
   return (
     <div className="spec-ask" role="group" aria-label={ask}>
       <p>{ask}</p>
-      {near.length > 0 && <div className="spec-near">{near.map((c) => <button key={c.value} type="button" disabled={busy} aria-pressed={answer === c.value} onClick={() => onAnswer(c.value)}>{c.label}</button>)}</div>}
-      {rest.length > 0 && <select aria-label={ask} disabled={busy} value={answer !== null && rest.some((c) => c.value === answer) ? answer : '?'} onChange={(e) => onAnswer(e.target.value)}>
-        <option value="?" disabled>{near.length ? 'Something else…' : 'Choose…'}</option>
-        {groups.map((g) => (g ? <optgroup key={g} label={g}>{rest.filter((c) => c.group === g).map(option)}</optgroup> : rest.filter((c) => !c.group).map(option)))}
-      </select>}
+      {near.length > 0 && <div className="spec-near">{near.map(button)}</div>}
+      {(rest.length > 0 || leave) && <div className="spec-near">
+        {rest.length > 0 && <select aria-label={ask} disabled={busy} value={answer !== null && rest.some((c) => c.value === answer) ? answer : '?'} onChange={(e) => onAnswer(e.target.value)}>
+          <option value="?" disabled>{near.length ? 'Something else…' : 'Choose…'}</option>
+          {groups.map((g) => (g ? <optgroup key={g} label={g}>{rest.filter((c) => c.group === g).map(option)}</optgroup> : rest.filter((c) => !c.group).map(option)))}
+        </select>}
+        {leave && button(leave)}
+      </div>}
       {!shapes && choices.some((c) => c.value.startsWith(MAKE)) && <p>To use its own shape, open the CAD file again with “Add a file”.</p>}
     </div>
   )

@@ -1,0 +1,45 @@
+WALL BOT - build notes
+goal/test: drive at wall, stop b4 hitting
+
+PARTS
+- chassis: clear acrylic plate (cheap 2wd car kit)
+- 2x TT mtr, yellow, 1:48 (same kit)
+- 2x whl 63mm (kit)
+- ball caster
+- batt: 2x18650 holder, series
+- uno r3
+- tb6612fng b/o (sparkfun)
+- hc-sr04
+
+LAYOUT  (CL = centre line, mid = middle of plate, fwd/aft from mid)
+- mtrs: on L + R brackets, bolted
+- whls: push on outboard shaft (the one away from body)
+- caster: underside, CL, 70 aft  (holds up back)
+- batt: underside, CL, 5 aft
+- uno: top, CL, 35 aft
+- drv: top, CL, 35 fwd, ROTATED 180 (mtr pins -> mtrs)
+- sonar: front edge, sensor slot, facing fwd, on CL
+(all mm)
+
+PWR
+- bat+ > uno VIN, drv VM
+- bat- > uno gnd, drv gnd
+- uno 5V > drv VCC, sonar VCC
+- sonar gnd > uno gnd
+
+SIG (uno > x)
+- 5  PWMA
+- 4  AIN1
+- 2  AIN2
+- 6  PWMB
+- 7  BIN1
+- 8  BIN2
+- 9  STBY
+- 12 trig
+- 11 echo
+
+MTRS
+- AO1 > L+
+- AO2 > L-
+- BO1 > R+
+- BO2 > R-

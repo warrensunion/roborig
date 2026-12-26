@@ -33,10 +33,12 @@ export function becomes(f: Finding, mark: Mark, robot: RobotFile, library: PartL
   if (f.kind === 'test') return task.title
   if (mark === 'missing') return 'Not on the robot'
   if (f.wire) return `${pinName(robot, library, f.wire.from)} to ${pinName(robot, library, f.wire.to)}`
-  if (!f.instances.length) return null
+  // One line can be about two motors, with only one of them on yet.
+  const here = f.instances.filter((i) => Object.hasOwn(robot.parts, i))
+  if (!here.length) return null
   if (f.kind === 'part') {
-    const names = [...new Set(f.instances.map((i) => library.get(robot.parts[i]!.part)!.name))]
-    return f.instances.length > 1 ? `${f.instances.length} of ${listOf(names)}` : names[0]!
+    const names = [...new Set(here.map((i) => library.get(robot.parts[i]!.part)!.name))]
+    return here.length > 1 ? `${here.length} of ${listOf(names)}` : names[0]!
   }
-  return f.kind === 'place' ? listOf(f.instances.map((i) => whereIs(robot, library, i)), 2) : null
+  return f.kind === 'place' ? listOf(here.map((i) => whereIs(robot, library, i)), 2) : null
 }

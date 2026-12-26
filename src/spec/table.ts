@@ -1,13 +1,14 @@
 // Reads tables, from a spreadsheet or from a page of text. Columns are known by their headings, whatever order they're in.
 import type { NewRow } from './draft.ts'
+import { isBase } from './where.ts'
 import { COLORS } from './words.ts'
 
 export type Section = 'part' | 'place' | 'wire' | 'test' | 'sketch' | 'notes' | 'other'
 const SECTIONS: [Section, RegExp][] = [
-  ['wire', /^(wir(ing|es?)|connections?|wiring (table|list|diagram)|pin ?outs?|pins|electrical|hook ?up)\b/i],
-  ['place', /^(where (things|parts|everything) (go|goes|sits?)|place(s|ment)?|position(s|ing)?|mount(s|ing)?|layout|assembly|mechanical)\b/i],
+  ['wire', /^(wir(ing|es?)|electrics|connections?|wiring (table|list|diagram)|pin ?outs?|pins|electrical|hook ?up)\b/i],
+  ['place', /^(where (things|parts|everything) (go|goes|sits?)|place(s|ment)?|position(s|ing)?|mount(s|ing)?|layout|assembl(y|ing)|mechanical|putting (it|everything) together|how it goes together|build(ing)? (it|steps|instructions))\b/i],
   ['part', /^(parts?( list)?|components?( list)?|bom|bill of materials|materials|hardware|what you need)\b/i],
-  ['test', /^(tests?|test it on|goals?|tasks?|what it (does|should do))\b/i],
+  ['test', /^(tests?|test it on|goals?|tasks?|testing|what it (does|should do)|(is|does) it work(ing)?)\b/i],
   ['sketch', /^(code|firmware|sketch|program|software)\b/i],
   ['notes', /^(notes?|about|description|remarks?)\b/i],
 ]
@@ -34,12 +35,22 @@ const columnOf = (cell: string): Column | null => {
   return (Object.keys(HEADINGS) as Column[]).find((c) => HEADINGS[c].test(plain)) ?? null
 }
 
-interface Columns { at: Map<Column, number>; /** Columns that hold one part's pins, such as "Arduino pin". */ pinsOf: { column: number; part: string }[] }
+const FAR = /^.*?\b(fwd|forwards?|ahead|back(?:wards?)?|behind|rear|aft|left|right)\b.*?\b(mm|cm|in|inch|inches)\b/i
+const TURN = /^(orientation|rotation|rotated|angle|turned|turn|facing|side|lateral)\b/i
+
+interface Columns {
+  at: Map<Column, number>
+  /** Columns that hold one part's pins, such as "Arduino pin". */
+  pinsOf: { column: number; part: string }[]
+  /** Columns that say more about the place, such as "Offset forward (mm)", with how to put what's in one into words. */
+  more: { column: number; say: (cell: string) => string }[]
+}
 
 /** Which column is which, if these are headings. One word that looks like one isn't enough. */
 function headings(cells: readonly string[]): Columns | null {
   const out = new Map<Column, number>()
   const pinsOf: Columns['pinsOf'] = []
+  const more: Columns['more'] = []
   for (const [i, cell] of cells.entries()) {
     let column = columnOf(cell)
     // "From, Pin, To, Pin" has two columns called the same.
@@ -47,11 +58,17 @@ function headings(cells: readonly string[]): Columns | null {
     if (column && !out.has(column)) out.set(column, i)
     const part = column || cell.length > 60 ? null : /^(.*\S)\s+(?:pins?|terminals?)$/i.exec(cell.trim())?.[1]
     if (part) pinsOf.push({ column: i, part })
+    const far = column ? null : FAR.exec(cell)
+    if (far) more.push({ column: i, say: (c) => (/^[-+]?\d+(\.\d+)?$/.test(c) ? `${c.replace('+', '')} ${far[2]} ${far[1]}` : c) })
+    else if (!column && TURN.test(cell.trim())) more.push({ column: i, say: (c) => (/^[-+]?\d+(\.\d+)?$/.test(c) ? `turned ${c.replace('+', '')}` : c) })
   }
+  // Next to a parts list, that's the shop.
+  const from = out.get('from')
+  if (from !== undefined && !out.has('to') && /^source$/i.test(cells[from]!.trim())) out.delete('from')
   const said = cells.filter((c) => c.trim()).length
-  if (pinsOf.length === 2 || (pinsOf.length === 1 && (out.has('to') || (out.has('part') && out.has('pin'))))) return { at: out, pinsOf }
+  if (pinsOf.length === 2 || (pinsOf.length === 1 && (out.has('to') || (out.has('part') && out.has('pin'))))) return { at: out, pinsOf, more }
   const makesSense = ((out.has('from') || out.has('pin')) && out.has('to')) || out.has('part') || out.has('number') || (out.has('ref') && (out.has('about') || out.has('place')))
-  return makesSense && out.size >= 2 && out.size * 2 >= said ? { at: out, pinsOf } : null
+  return makesSense && out.size >= 2 && (out.size + more.length) * 2 >= said ? { at: out, pinsOf, more } : null
 }
 
 /** What the columns are if nobody says, going by what the table is about. */
@@ -112,7 +129,8 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     const [name, number] = [cell('part'), cell('number')]
     const says = [name || (number ? '' : cell('about')), number.toLowerCase() === name.toLowerCase() ? '' : number].filter(Boolean).join(' ')
     const refs = each(cell('ref'))
-    const place = cell('place')
+    const on = cell('place')
+    const place = on && !isBase(on) ? [on, ...(columns?.more ?? []).map(({ column, say }) => ((cells[column] ?? '').trim() ? say(cells[column]!.trim()) : ''))].filter(Boolean).join(', ') : on
     if (use && says) {
       const count = Number.parseInt(cell('count'), 10)
       if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, count: 1, piece: null, doubt: null })

@@ -5,6 +5,7 @@ import type { Material } from '../core/format.ts'
 import type { Session, State } from '../app/session.ts'
 import type { StageScene } from '../app/stage/scene.ts'
 import type { Build } from '../app/build/useBuild.ts'
+import { boardOf } from '../app/build/robot.ts'
 import { TASKS } from '../app/examples.ts'
 import { bring } from './compare.ts'
 import { makeFrom, openFile } from './job.ts'
@@ -47,7 +48,11 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
       const brought = bring(robot, before.robot, plan.robot, library)
       session.setSpec(next, { robot: brought, task: plan.task !== before.task ? plan.task : null })
       const sketch = sources.find((s) => s.kind === 'written' && s.draft.sketch)
-      if (sketch?.kind === 'written') session.openSketch(sketch.draft.sketch!)
+      if (sketch?.kind === 'written') {
+        session.openSketch(sketch.draft.sketch!)
+        // The same as when it comes with the spec.
+        if (boardOf(brought, library)) void session.upload(false)
+      }
       return
     }
     if (!plan.findings.length) throw new Error('That’s only a sketch. Open it together with the spec it goes with, or on its own with “Open a file” in Build')
@@ -145,7 +150,7 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
       <p className="spec-busy" role="status">{busy}</p>
       {problem && <p className="import-error" role="alert">{/[.?!]$/.test(problem) ? problem : `${problem}.`}</p>}
       {prose && <Prose prose={prose} onClose={() => setProse(null)} />}
-      {spec ? <Lines key={id} session={session} state={state} spec={spec} build={build} scene={scene} busy={!!busy} onAnswer={answer} onFiles={read} onAnother={() => setAgain(true)} onProblem={setProblem} onSketch={onSketch} />
+      {spec ? <Lines key={id} session={session} state={state} spec={spec} build={build} scene={scene} busy={!!busy} onAnswer={answer} onFiles={read} onAnother={() => setAgain(true)} onSentences={(file) => setProse({ kind: 'prose', file, what: 'partly written in sentences' })} onProblem={setProblem} onSketch={onSketch} />
         : <Start onFiles={read} onText={paste} busy={!!busy} onBack={again ? () => setAgain(false) : null} />}
     </section>
   )
