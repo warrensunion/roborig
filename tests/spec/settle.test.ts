@@ -1,0 +1,190 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { assemble } from '../../src/core/assembly.ts'
+import { TaskFile } from '../../src/core/format.ts'
+import { LIBRARY } from '../../src/parts/library.ts'
+import { readLayout } from '../../src/spec/layout.ts'
+import { settle, type Answers } from '../../src/spec/settle.ts'
+import { ORIGINAL, shape, WALL_STOPPER } from './words.ts'
+
+const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
+const TASKS = ['open-floor', 'stop-before-wall', 'lift-can', 'wood-in-bin'].map((id) => TaskFile.parse(json(`tasks/${id}.json`)))
+const read = (text: string, answers: Answers = {}) => settle(readLayout(text), LIBRARY, TASKS, answers)
+/** What the plan says about the line with this in it. */
+const about = (plan: ReturnType<typeof read>, words: string) => plan.findings.filter((f) => f.text.includes(words))
+
+describe('the wall stopper, from words', () => {
+  const plan = read(WALL_STOPPER)
+  it('has the same parts, places and wires as the original', () => {
+    expect(shape(plan.robot)).toEqual(shape(ORIGINAL))
+  })
+  it('leaves nothing to ask or check', () => {
+    expect(plan.findings.filter((f) => f.state !== 'ok').map((f) => [f.text, f.note])).toEqual([])
+  })
+  it('knows what to test it on, and calls it what the spec does', () => {
+    expect([plan.robot.name, plan.task?.id]).toEqual(['My wall stopper', 'stop-before-wall'])
+    expect(plan.robot.parts.leftMotor?.label).toBe('Left motor')
+  })
+})
+
+describe('what it won’t guess', () => {
+  it('names a part we don’t have, and doesn’t swap in another', () => {
+    const plan = read(WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver'))
+    const [part] = about(plan, 'L298N')
+    expect(part?.state).toBe('ask')
+    expect(part?.note).toContain('L298N')
+    expect(part?.question?.choices.map((c) => c.value)).toContain('tb6612fng')
+    expect(Object.values(plan.robot.parts).map((p) => p.part)).not.toContain('tb6612fng')
+    // The wires to it wait for it, and say so.
+    expect(about(plan, 'driver PWMA')[0]).toMatchObject({ state: 'waits' })
+  })
+  it('names a wrong part number, with the nearest one', () => {
+    const plan = read(WALL_STOPPER.replace('HC-SR04', 'HC-SR05'))
+    const [part] = about(plan, 'HC-SR05')
+    expect(part?.state).toBe('ask')
+    expect(part?.question?.choices[0]?.value).toBe('hc-sr04')
+    expect(plan.robot.parts.sensor).toBeUndefined()
+  })
+  it('names a wire that goes nowhere', () => {
+    const plan = read(WALL_STOPPER.replace('uno D9          driver STBY', 'uno D9'))
+    expect(about(plan, 'uno D9')[0]).toMatchObject({ state: 'ask' })
+    const other = read(WALL_STOPPER.replace('driver STBY', 'driver XYZ'))
+    expect(about(other, 'driver XYZ')[0]?.note).toContain('XYZ')
+    expect(about(other, 'driver XYZ')[0]?.question?.choices.map((c) => c.value)).toContain('STBY')
+  })
+  it('names the pins the spec forgot to wire', () => {
+    const plan = read(WALL_STOPPER.replace('uno 11          sensor ECHO\n', ''))
+    expect(plan.gaps.join(' ')).toMatch(/HC-SR04|Sensor/)
+    expect(plan.gaps.join(' ')).toContain('ECHO')
+    expect(read(WALL_STOPPER).gaps).toEqual([])
+  })
+  it.each([['TT gear motor, 1:120', '1:120'], ['65 mm wheel', '65'], ['Arduino Uno R4', 'r4'], ['Arduino Nano', 'nano']])('asks about %s, which is nearly one of ours', (words, odd) => {
+    const plan = read(`## Parts\nthing: ${words}\n`)
+    expect(plan.findings[0]).toMatchObject({ state: 'ask' })
+    expect(plan.findings[0]!.note?.toLowerCase()).toContain(odd)
+  })
+  it('says so when it goes by a loose description', () => {
+    const plan = read(WALL_STOPPER.replace('TB6612FNG', 'motor driver'))
+    expect(about(plan, 'motor driver')[0]).toMatchObject({ state: 'check' })
+    expect(plan.robot.parts.driver?.part).toBe('tb6612fng')
+  })
+  it('asks which one, when there are several', () => {
+    const [part] = read('## Parts\nbattery: battery pack\n').findings
+    expect(part?.state).toBe('ask')
+    expect(part?.question?.choices.length).toBeGreaterThan(2)
+  })
+  it('says where it put something the spec gives no place on the deck', () => {
+    const plan = read(WALL_STOPPER.replace('chassis deck, 35 mm back', 'chassis deck'))
+    expect(about(plan, 'uno          chassis deck')[0]).toMatchObject({ state: 'check' })
+    expect(plan.robot.parts.uno).toBeDefined()
+  })
+  it('asks where a part goes if the spec never says', () => {
+    const plan = read(WALL_STOPPER.replace('battery      under the chassis, 5 mm back\n', ''))
+    const asks = plan.findings.filter((f) => f.state === 'ask')
+    expect(asks).toHaveLength(1)
+    expect(asks[0]!.question?.key).toBe('place battery')
+  })
+  it('points out words it couldn’t use', () => {
+    const plan = read(WALL_STOPPER.replace('chassis front', 'chassis front, on a spring'))
+    expect(about(plan, 'spring')[0]).toMatchObject({ state: 'check' })
+    expect(about(plan, 'spring')[0]?.note).toContain('spring')
+  })
+  it('won’t put on a second board', () => {
+    const plan = read(WALL_STOPPER.replace('## Where', 'brain  Arduino Uno R3\n\n## Where'))
+    expect(about(plan, 'brain')[0]).toMatchObject({ state: 'ask' })
+  })
+  it('keeps ids safe, whatever things are called', () => {
+    const plan = read('## Parts\n__proto__: Arduino Uno\nconstructor: Two-wheel chassis\n<b>x</b>: HC-SR04\n')
+    for (const id of Object.keys(plan.robot.parts)) expect(id).toMatch(/^[a-z0-9][a-zA-Z0-9-]*$/)
+    expect(() => assemble(plan.robot, LIBRARY)).not.toThrow()
+  })
+})
+
+describe('answers', () => {
+  const spec = WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver').replace('HC-SR04', 'HC-SR05').replace('driver STBY', 'driver XYZ')
+  it('finish the robot', () => {
+    const first = read(spec)
+    const answers = { 'part driver': 'tb6612fng', 'part sensor': 'hc-sr04' }
+    const next = read(spec, answers)
+    expect(first.findings.filter((f) => f.state === 'ask').length).toBeGreaterThan(0)
+    const [wire] = about(next, 'XYZ')
+    const last = read(spec, { ...answers, [wire!.question!.key]: 'STBY' })
+    expect(shape(last.robot)).toEqual(shape(ORIGINAL))
+    // It still says what was swapped.
+    expect(about(last, 'L298N')[0]).toMatchObject({ state: 'ok' })
+    expect(about(last, 'L298N')[0]?.note).toContain('TB6612FNG')
+  })
+  it('can leave a part out, and its wires go too', () => {
+    const plan = read(spec, { 'part driver': '' })
+    expect(plan.robot.parts.driver).toBeUndefined()
+    expect(about(plan, 'driver PWMA')[0]).toMatchObject({ state: 'out' })
+  })
+  it('that make no sense are asked again', () => {
+    expect(about(read(spec, { 'part driver': 'nonsense' }), 'L298N')[0]).toMatchObject({ state: 'ask' })
+  })
+})
+
+describe('other ways of putting it', () => {
+  it.each([
+    ['chassis, motor left', 'on the left of the chassis'],
+    ['under the chassis, 70 mm back', 'chassis underside, 7 cm behind the middle'],
+    ['chassis deck, 35 mm forward, turned 180', 'on top of the chassis, 3.5 cm towards the front, rotated 180°'],
+    ['chassis deck, 35 mm back', 'chassis deck, along -35 mm, across 0 mm'],
+    ['battery +       uno VIN', 'battery positive -> Arduino VIN'],
+    ['uno D5          driver PWMA', '- `uno` pin 5 → `driver` PWMA (yellow)'],
+    ['driver AO1      left motor +', 'driver.AO1 to left motor M+'],
+    ['uno 12          sensor TRIG', 'uno D12 => HC-SR04 trigger'],
+    ['uno GND         sensor GND', 'sensor ground -- uno ground'],
+  ])('%s, or %s', (was, now) => {
+    expect(WALL_STOPPER).toContain(was)
+    const plan = read(WALL_STOPPER.replace(was, now))
+    expect(plan.findings.filter((f) => f.state !== 'ok').map((f) => [f.text, f.note])).toEqual([])
+    expect(shape(plan.robot)).toEqual(shape(ORIGINAL))
+  })
+  it('takes a colour for a wire', () => {
+    const plan = read(WALL_STOPPER.replace('uno D5          driver PWMA', 'uno D5 -> driver PWMA (yellow)'))
+    expect(plan.robot.wires.find((w) => w.to === 'driver.PWMA')?.color).toMatch(/^#/)
+  })
+})
+
+describe('names that are easy to get wrong', () => {
+  const wire = (line: string) => read(WALL_STOPPER.replace('uno 12          sensor TRIG', line)).findings.find((f) => f.text === line)!
+  it('never takes the dash in a name for a minus pin', () => {
+    expect(wire('uno 12 -> HC-SR04')).toMatchObject({ state: 'ask', wire: null })
+    expect(wire('uno 12 -> HC-SR04 trig').wire?.to).toBe('sensor.TRIG')
+  })
+  it('tells the two motors apart, either way round', () => {
+    expect(wire('uno 12 -> motor left -').wire?.to).toBe('leftMotor.M-')
+    expect(wire('uno 12 -> right motor M+').wire?.to).toBe('rightMotor.M+')
+    expect(wire('uno 12 -> motor +')).toMatchObject({ state: 'ask' })
+  })
+  it('doesn’t take a number in a summary for a part’s own', () => {
+    // The TB6612's says an L298N loses more.
+    expect(read('## Parts\ndriver: L298N\n').findings[0]).toMatchObject({ state: 'ask', instances: [] })
+  })
+  it('counts parts, but leaves "2 x 18650" as one pack', () => {
+    const plan = read('## Parts\n- Two-wheel chassis\n- 2x TT motor\n- 2 x 18650\n- 2x wheels\n')
+    // No places are given, so it asks for the ones that have a choice, and the wheels wait for the motors.
+    expect(plan.findings.map((f) => f.state)).toEqual(['check', 'ask', 'ask', 'waits'])
+    expect(plan.findings[1]!.instances).toHaveLength(2)
+    expect(plan.findings[2]!.instances).toHaveLength(1)
+  })
+})
+
+describe('wires that leave out whose pin it is', () => {
+  const parts = WALL_STOPPER.slice(0, WALL_STOPPER.indexOf('## Wiring'))
+  const wires = (text: string) => {
+    const plan = read(`${parts}## Wiring\n${text}\n`)
+    return plan.findings.filter((f) => f.kind === 'wire').map((f) => [f.state, f.wire?.from ?? null, f.wire?.to ?? null])
+  }
+  it('take it from the list’s own title, and the board for the rest', () => {
+    expect(wires('### HC-SR04\nVCC -> 5V\nTrig -> 12\nD11 -> Echo\nGND -> GND')).toEqual([
+      ['ok', 'sensor.VCC', 'uno.5V'], ['ok', 'sensor.TRIG', 'uno.D12'], ['ok', 'uno.D11', 'sensor.ECHO'], ['check', 'sensor.GND', 'uno.GND'],
+    ])
+    expect(wires('| HC-SR04 pin | Arduino pin |\n|--|--|\n| VCC | 5V |\n| Trig | 12 |')).toEqual([['ok', 'sensor.VCC', 'uno.5V'], ['ok', 'sensor.TRIG', 'uno.D12']])
+  })
+  it('ask when it could be anyone’s', () => {
+    expect(wires('sensor VCC -> VCC')).toEqual([['ask', null, null]])
+    expect(wires('sensor GND -> GND')).toEqual([['check', 'sensor.GND', 'uno.GND']])
+  })
+})

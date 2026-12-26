@@ -140,11 +140,11 @@ function clearest(robot: RobotFile, library: PartLibrary, part: PartFile, seat: 
   return best
 }
 
-/** Where a part goes if nobody says: clear of everything, the right way up, near the middle. Null if there's nowhere. */
-export function bestSpot(robot: RobotFile, library: PartLibrary, part: PartFile): Spot | null {
+/** Where a part goes if nobody says: clear of everything, the right way up, near the middle. Null if there's nowhere. `where` keeps it to some of the places. */
+export function bestSpot(robot: RobotFile, library: PartLibrary, part: PartFile, where: (seat: Seat) => boolean = () => true): Spot | null {
   const poses = posesOf(robot, library)
   let best: { spot: Spot; cost: number } | null = null
-  for (const seat of seatsFor(robot, library, part, null)) for (const turn of seat.room[0] ? [0, 90] : [0]) {
+  for (const seat of seatsFor(robot, library, part, null).filter(where)) for (const turn of seat.room[0] ? [0, 90] : [0]) {
     const place = library.get(robot.parts[instanceOf(seat.to)]!.part)!.ports.find((p) => `${instanceOf(seat.to)}.${p.id}` === seat.to)!
     const at = placeOf(poses, instanceOf(seat.to), place)
     // A caster holds up the end the driven wheels don't. Anything else is steadiest in the middle.

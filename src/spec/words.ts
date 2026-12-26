@@ -1,0 +1,44 @@
+// Reading words the way a person means them. Nothing here knows about parts or robots.
+
+const UNITS = /^(\d+(?:[.:]\d+)*)(mm|cm|in|m|v|a|ma|ah|mah|g|kg|w|rpm|x)$/
+
+/** Lower-case words and numbers. A number keeps its dot or colon, and comes apart from its unit. */
+export const tokens = (text: string): string[] => text.toLowerCase().normalize('NFKC').replace(/×/g, 'x').split(/[^a-z0-9.:]+/)
+  .flatMap((t) => t.split(/(?<!\d)[.:]+|[.:]+(?!\d)/)).filter(Boolean)
+  .flatMap((t) => UNITS.exec(t)?.slice(1) ?? [t])
+
+/** The words of `part` one after another somewhere in `all`, however they're split up: "HC SR04" is "hc-sr04". Null if they aren't there. */
+export function find(all: readonly string[], part: readonly string[]): [number, number] | null {
+  const want = part.join('')
+  if (!want) return null
+  for (let i = 0; i < all.length; i++) {
+    let have = ''
+    for (let j = i; j < all.length && have.length < want.length; j++) {
+      have += all[j]!
+      if (have === want) return [i, j + 1]
+    }
+  }
+  return null
+}
+
+export const without = (all: readonly string[], [from, to]: readonly [number, number]): string[] => [...all.slice(0, from), ...all.slice(to)]
+
+/** How many letters would have to change, up to a few. */
+export function apart(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)))
+    row = next
+  }
+  return row[b.length]!
+}
+
+/** "uno-r3 board" as "Uno-r3 board". */
+export const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1)
+export const listOf = (items: readonly string[], most = 4) => new Intl.ListFormat('en').format(items.length > most ? [...items.slice(0, most - 1), `${items.length - most + 1} more`] : items)
+
+export const COLORS: Readonly<Record<string, string>> = {
+  black: '#23262b', red: '#d23f3f', orange: '#e08a2e', yellow: '#e3c23f', green: '#4f9d69', blue: '#3f7fc4', purple: '#8e6bbf', violet: '#8e6bbf',
+  grey: '#c9ccd1', gray: '#c9ccd1', white: '#f2f2ef', brown: '#8a5a3c', pink: '#d98cb3',
+}

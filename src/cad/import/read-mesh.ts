@@ -3,6 +3,7 @@ import { unzipSync } from 'three/addons/libs/fflate.module.js'
 import { readGlb } from '../glb.ts'
 import { Problem, TOO_DETAILED } from '../problem.ts'
 import type { TriMesh } from '../solid.ts'
+import { attributesOf, tags } from './xml.ts'
 
 export interface RawMesh extends TriMesh {
   /** How long one unit of the file is, or null if the file doesn't say. */
@@ -54,29 +55,6 @@ const UNITS = new Map([['micron', 1e-6], ['millimeter', 1e-3], ['centimeter', 1e
 /** `unit` is null if it names one that doesn't exist, so the person gets asked. */
 interface Model { unit: number | null; objects: Map<string, { points: number[]; triangles: number[]; uses: Use[]; solid: boolean }>; items: Use[] }
 interface Use { object: string; path: string | null; place: number[] }
-
-/** The tags in an XML file, without its remarks. It goes straight through once, so no file can make it slow. */
-function* tags(xml: string): Generator<string> {
-  for (let at = xml.indexOf('<'); at >= 0; at = xml.indexOf('<', at)) {
-    const skip = xml.startsWith('<!--', at) ? '-->' : xml.startsWith('<![CDATA[', at) ? ']]>' : null
-    let end = skip ? xml.indexOf(skip, at + 4) : at + 1
-    while (!skip && end < xml.length && xml[end] !== '>') {
-      // A name in quotes may have a > in it.
-      if (xml[end] === '"' || xml[end] === "'") end = xml.indexOf(xml[end]!, end + 1)
-      if (end < 0) break
-      end++
-    }
-    if (end < 0) return
-    if (!skip) yield xml.slice(at + 1, end)
-    at = end + (skip?.length ?? 1)
-  }
-}
-
-function attributesOf(tag: string): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const [, prefix, name, a, b] of tag.matchAll(/(?<![\w.:-])([\w.-]+:)?([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) if (!prefix || !out.has(name!)) out.set(name!, a ?? b ?? '')
-  return out
-}
 
 function readModel(xml: string): Model {
   const model: Model = { unit: 1e-3, objects: new Map(), items: [] }

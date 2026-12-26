@@ -1,0 +1,135 @@
+// Which of our parts a spec means, and which pin. Never swaps in something similar: a number or a name we don't know is
+// asked about, and anything short of the part's own name is said out loud.
+import type { PartLibrary } from '../core/assembly.ts'
+import type { PartFile } from '../core/format.ts'
+import { FILLER, NAMES } from './names.ts'
+import { apart, find, tokens, without } from './words.ts'
+
+export interface Match {
+  /** `ok` is the part's own name, `check` is a good guess, and with `ask` there's no telling. */
+  state: 'ok' | 'check' | 'ask'
+  part: PartFile | null
+  note: string | null
+  /** The nearest first. */
+  others: PartFile[]
+  /** How many of them the words say there are. */
+  count: number
+}
+
+const namesOf = (p: PartFile) => (Object.hasOwn(NAMES, p.id) ? NAMES[p.id]! : { same: [], loose: [] })
+const sameNames = (p: PartFile) => [p.name, p.id, ...namesOf(p).same].map(tokens)
+const hasDigit = (t: string) => /\d/.test(t)
+/** A summary may name another part to compare, so its numbers don't count. */
+const known = (p: PartFile) => new Set([p.name, p.id, p.category, ...namesOf(p).same, ...namesOf(p).loose].flatMap(tokens).concat(tokens(p.summary).filter((t) => !hasDigit(t))))
+/** Whether these words are a name for this part, and nothing more. */
+export const isNameOf = (words: readonly string[], part: PartFile): boolean => [...sameNames(part), ...namesOf(part).loose.map(tokens)].some((n) => single(n).join('') === single(words).join(''))
+const quoted = (words: readonly string[]) => `“${words.join(' ')}”`
+
+/** Words that aren't about this part, once its longest name is taken out. Null if none of these names is there. */
+function leftOver(said: readonly string[], names: readonly string[][], fits: ReadonlySet<string>): string[] | null {
+  const hit = names.filter((n) => find(said, n)).sort((a, b) => b.join('').length - a.join('').length)[0]
+  if (!hit) return null
+  return without(said, find(said, hit)!).filter((t) => !fits.has(t) && !FILLER.has(t))
+}
+
+const COUNT = [/^\s*(\d{1,2})\s*(?:x|×|pcs|off)\s+/i, /^\s*(\d{1,2})\s+(?=[a-z])/i, /\s*[(,]?\s*(?:x|×|qty:?)\s*(\d{1,2})\s*\)?\s*$/i, /\s*\(\s*(\d{1,2})\s*x?\s*\)\s*$/i] as const
+const WORDS: Record<string, number> = { two: 2, pair: 2, three: 3, four: 4 }
+
+function counted(says: string): { rest: string; count: number } | null {
+  for (const how of COUNT) {
+    const n = Number(how.exec(says)?.[1])
+    if (n >= 1 && n <= 20) return { rest: says.replace(how, ''), count: n }
+  }
+  const word = /^\s*(?:a\s+)?(two|pair|three|four)\s+(?:of\s+)?/i.exec(says)
+  return word ? { rest: says.slice(word[0].length), count: WORDS[word[1]!.toLowerCase()]! } : null
+}
+
+/** Without a plural, which no part's name has. */
+const single = (said: readonly string[]) => said.map((t) => (t.length > 3 && /[a-z]s$/.test(t) && !/(ss|is|us|sis)$/.test(t) && !hasDigit(t) ? t.slice(0, -1) : t))
+
+export function matchPart(says: string, library: PartLibrary): Match {
+  const whole = matchWords(says, library)
+  const several = counted(says)
+  if (whole.state === 'ok' || !several) return whole
+  // Only when the words don't fit as they are, because "2 x 18650" is one battery pack.
+  const each = matchWords(several.rest, library)
+  return each.state === 'ask' && whole.state !== 'ask' ? whole : { ...each, count: several.count }
+}
+
+function matchWords(says: string, library: PartLibrary): Match {
+  const said = single(tokens(says))
+  const all = [...library.values()]
+  const answer = (state: Match['state'], part: PartFile | null, note: string | null, others: PartFile[] = []): Match => ({ state, part, note, others, count: 1 })
+  const near = nearest(said, all)
+
+  const exact = all.flatMap((part) => {
+    const left = leftOver(said, sameNames(part).map(single), known(part))
+    return left ? [{ part, left, size: Math.max(...sameNames(part).map(single).filter((n) => find(said, n)).map((n) => n.join('').length)) }] : []
+  }).sort((a, b) => a.left.length - b.left.length || b.size - a.size)
+  const [best, second] = exact
+  if (best) {
+    const odd = best.left.filter(hasDigit)
+    if (odd.length) return answer('ask', null, `Ours is the ${best.part.name}. The spec also says ${quoted(best.left)}, so it may be a different one.`, [best.part, ...near.filter((p) => p !== best.part)])
+    if (second && second.left.length === best.left.length && second.size === best.size) return answer('ask', null, 'That could be more than one of our parts.', exact.map((e) => e.part))
+    return best.left.length ? answer('check', best.part, `Read as the ${best.part.name}. Nothing was done with ${quoted(best.left)}.`, near) : answer('ok', best.part, null, near)
+  }
+  const loose = all.filter((p) => leftOver(said, namesOf(p).loose.map(tokens).map(single), known(p))?.length === 0)
+  if (loose.length === 1) return answer('check', loose[0]!, `The spec doesn’t say which one, so this is the only one we have: ${loose[0]!.name}.`, near)
+  if (loose.length) return answer('ask', null, 'We have more than one of those.', loose)
+  return answer('ask', null, said.length ? `We don’t have “${says.trim()}”.` : 'The spec doesn’t say which part this is.', near)
+}
+
+/** Parts with nearly the same number, then ones for the same job. */
+function nearest(said: readonly string[], all: readonly PartFile[]): PartFile[] {
+  const text = said.join('')
+  const codes = [...said.filter(hasDigit), text].filter((c) => c.length > 3)
+  const score = (p: PartFile) => {
+    const far = Math.min(...sameNames(p).map((n) => n.join('')).filter(hasDigit).flatMap((n) => codes.map((c) => apart(c, n) / Math.max(c.length, n.length))), 1)
+    const shared = said.filter((t) => t.length > 2 && !FILLER.has(t) && known(p).has(t)).length
+    return (far <= 0.34 ? 10 * (1 - far) : 0) + shared
+  }
+  return all.map((p) => [score(p), p] as const).filter(([s]) => s > 0).sort(([a], [b]) => b - a).slice(0, 5).map(([, p]) => p)
+}
+
+export interface PinMatch { state: 'ok' | 'check' | 'ask'; pin: string | null; note: string | null }
+
+const GROUND = ['gnd', 'ground', 'negative', 'neg', 'minus', '-', '0v', 'v-']
+const SUPPLY = ['positive', 'pos', 'plus', '+', 'v+', 'vcc', 'power', 'supply', '5v']
+const WAYS: [string[], RegExp][] = [
+  [GROUND, /^(GND\d*|-|M-)$/],
+  [SUPPLY, /^(\+|V\+|VCC|M\+)$/],
+  [['signal', 'sig', 's', 'pwm', 'control', 'data', 'pulse'], /^SIG$/],
+  [['trigger', 'trig'], /^TRIG$/],
+  [['standby', 'stby', 'stb'], /^STBY$/],
+  [['vm', 'vmot', 'vmotor', 'motorpower', 'motorsupply'], /^VM$/],
+]
+/** Leads are sold in these colours, but not always. */
+const LEADS: [string[], RegExp][] = [[['black', 'brown'], /^(GND|-|M-)$/], [['red'], /^(\+|V\+|M\+)$/], [['orange', 'yellow', 'white'], /^SIG$/]]
+
+/** Which pin these words mean. `free` says whether nothing is on it yet, to share out pins that are joined inside the part. */
+export function matchPin(says: string, part: PartFile, free: (pin: string) => boolean = () => true): PinMatch {
+  const plain = says.toLowerCase().normalize('NFKC').replace(/[−–—]/g, '-').replace(/\b(pin|digital|analogue?|terminal|wire|lead|header|the|on|of|side|output|input|out|in)\b/g, ' ').replace(/[~()[\]:.,#]/g, ' ').replace(/\s+/g, '')
+  const missing = (note: string): PinMatch => ({ state: 'ask', pin: null, note })
+  if (!plain) return missing(`The spec doesn’t say which pin of the ${part.name}.`)
+  const by = (test: (id: string) => boolean) => part.pins.map((p) => p.id).filter(test)
+  /** Holes joined inside the part are one place, so take one with nothing in it. */
+  const one = (pins: string[]): string | null => {
+    const group = part.ties.find((t) => t.includes(pins[0]!)) ?? pins.slice(0, 1)
+    if (!pins.length || !pins.every((p) => group.includes(p))) return null
+    return pins.find(free) ?? pins[0]!
+  }
+  // Someone who writes GND means any of them, but GND2 is that one.
+  const named = by((id) => id.toLowerCase() === plain)
+  if (named.length) return { state: 'ok', pin: plain === 'gnd' ? one(by((id) => /^GND\d*$/.test(id))) ?? named[0]! : named[0]!, note: null }
+  const number = /^(?:d|io|gpio)?(\d+)$/.exec(plain)
+  if (number && by((id) => id === `D${number[1]}`).length) return { state: 'ok', pin: `D${number[1]}`, note: null }
+  // Boards print the letter O and the digit 0 much the same.
+  const letters = by((id) => id.toLowerCase().replaceAll('0', 'o') === plain.replaceAll('0', 'o'))
+  if (letters.length === 1) return { state: 'ok', pin: letters[0]!, note: null }
+  for (const [ways, state] of [[WAYS, 'ok'], [LEADS, 'check']] as const) for (const [words, pins] of ways) {
+    if (!words.includes(plain)) continue
+    const pin = one(by((id) => pins.test(id)))
+    if (pin) return { state, pin, note: state === 'ok' ? null : `Took the ${plain} lead to be ${pin}.` }
+  }
+  return missing(`The ${part.name} has no pin called “${says.trim()}”.`)
+}
