@@ -430,7 +430,7 @@ describe('found by changing specs at random', () => {
   })
 })
 it('keeps wiring going past a stray word in a text file', () => {
-  for (const word of ['Goal:', 'Goal', 'Firmware', 'Firmware.', 'Notes:', '**Remarks**', 'Tools', '**Power**', 'Placement', 'Hardware:']) {
+  for (const word of ['Goal:', 'Goal', 'Firmware', 'Firmware.', 'Tools', '**Power**', 'Placement', 'Hardware:']) {
     const plan = read(WALL_STOPPER.replace(/^uno D5 /m, `${word}\nuno D5 `))
     expect(wires(plan), word).toEqual(wires(read(WALL_STOPPER)))
     const colons = (text: string) => text.replace(/^(\S+(?: \S+)?) {2,}(\S)/gm, '$1: $2')
@@ -463,7 +463,7 @@ describe('a list is known by the parts it’s about', () => {
     }
   })
   it('for places with no headings', () => {
-    for (const first of ['Motors,"CH, one on each side",', '"M1, M2",CH motor mounts,', 'M1,CH motor left,', 'Arduino Uno,"CH deck, 35 mm back",']) {
+    for (const first of ['Motors,"CH, one on each side",', '"M1, M2",CH motor mounts,', 'M1,CH motor left,', 'M1 (left),CH motor left,', 'Arduino Uno,"CH deck, 35 mm back",']) {
       const plan = sheet(`${PARTS}Placement,,\n${first}\nS1,CH front,\n`)
       expect(plan.findings.filter((f) => f.kind === 'part'), first).toHaveLength(7)
       expect(mount(plan, 's1')?.to, first).toBe('ch.front')
@@ -476,13 +476,17 @@ describe('a list is known by the parts it’s about', () => {
       expect(wires(plan), note).toEqual(wires(read(WALL_STOPPER)))
       expect(says(plan), note).toBe(MATCHES)
     }
-    const old = read(WALL_STOPPER.replace('\n## Test', '\n\nNotes:\nuno D3  driver PWMA\n\n## Test'))
-    expect(wires(old)).toEqual(wires(read(WALL_STOPPER)))
-    expect(line(old, 'uno D3')).toMatchObject({ kind: 'lost', state: 'check' })
+    // It could be how it was wired before.
+    for (const title of ['\nNotes:', 'Notes:', 'Remarks:', '**Notes**']) {
+      const old = read(WALL_STOPPER.replace('\n## Test', `${title}\nuno D3  driver PWMA\n\n## Test`))
+      expect(wires(old), title).toEqual(wires(read(WALL_STOPPER)))
+      expect(line(old, 'uno D3'), title).toMatchObject({ kind: 'lost', state: 'check' })
+    }
   })
   it('and a remark beside its name is seen where it’s put, too', () => {
     const plan = swap('caster       under the chassis, 70 mm back', 'caster (not fitted): under the chassis, 70 mm back')
     expect(line(plan, 'not fitted')).toMatchObject({ state: 'check', note: 'Nothing was done with “not fitted”.' })
+    expect(line(swap('caster       under the chassis, 70 mm back', 'Caster upside down: under the chassis, 70 mm back'), 'upside')).toMatchObject({ state: 'check' })
     expect(line(swap('driver       chassis deck, 35 mm forward, turned 180', 'driver (TB6612FNG): chassis deck, 35 mm forward, turned 180'), 'TB6612FNG): ')).toMatchObject({ state: 'ok' })
   })
   it('and a shop’s count still counts', () => {
@@ -492,5 +496,11 @@ describe('a list is known by the parts it’s about', () => {
   it('and a crossed-out line stays out, whatever is said after it', () => {
     const plan = read(WALL_STOPPER.replace(/^caster +Ball caster$/m, '~~caster       Ball caster~~ (dropped)').replace(/^caster +under.*\n/m, ''))
     expect(line(plan, 'dropped')).toMatchObject({ kind: 'lost', state: 'out', note: 'It’s crossed out.' })
+    // Unless that's what to use instead.
+    expect(kinds(swap('sensor       HC-SR04', '~~sensor       HC-SR05~~ (HC-SR04)'))).toContain('hc-sr04')
+  })
+  it('and a group’s name leaves a list alone when its parts are named after what they are', () => {
+    const plan = sheet('Part,Name,Qty\nTwo-wheel chassis,Chassis,1\nTT motor,Left motor,1\nMechanical,,\nTT motor,Right motor,1\nHC-SR04,Sensor,1\n')
+    expect(plan.findings.filter((f) => f.kind === 'part')).toHaveLength(4)
   })
 })

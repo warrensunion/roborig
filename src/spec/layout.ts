@@ -97,8 +97,8 @@ function likeWire(raw: string, known: ReadonlySet<string>, forms: ReadonlySet<st
   return (same && /^\d+\s+\S+$/.test(line)) || [line.split(ARROW), line.split(/\s+to\s+/i), pair(line) ?? []].some((ends) => ends.length > 1 && ends.slice(0, 2).every((e) => endsInPin(e))
     && (same || ends.slice(0, 2).map((e) => single(tokens(e))).every((words) => (known.size ? known.has(words[0]!) : words.length > 1))))
 }
-/** Whether a word such as "Notes" or "Goal" is only in the middle of the wires, going by the next line. */
-const amongWires = (title: string, next: string | undefined, known: ReadonlySet<string>, forms: ReadonlySet<string>): boolean => !!next && !/\S\s+\S+\s+\S/.test(title) && (sectionOf(title) ?? 'wire') !== 'wire' && likeWire(next, known, forms)
+/** Whether a word such as "Goal" is only in the middle of the wires, going by the next line. After "Notes", a wire could be an old one. */
+const amongWires = (title: string, next: string | undefined, known: ReadonlySet<string>, forms: ReadonlySet<string>): boolean => !!next && !/\S\s+\S+\s+\S/.test(title) && !['wire', 'notes'].includes(sectionOf(title) ?? 'wire') && likeWire(next, known, forms)
 /** Sections whose lines become something. */
 const kept = (section: Section | null) => section === 'part' || section === 'place' || section === 'wire'
 
@@ -177,7 +177,7 @@ export function readLayout(text: string): Draft {
         rows.push({ kind: 'part', at, text: uncrossedMarks(as), ref: '', says: tidy(left).replace(/^[-*•+]\s+|\s+[-–—]\s*$/g, ''), count: null, piece: null, doubt: 'Part of this line is crossed out.' })
         continue
       }
-      const whole = /^\s*(?:[-*•+]\s+)?~~/.test(raw) && /^\W*\([^()]*\)\W*$|^\s*[-–—:]/.test(left) && !pair(tidy(left))
+      const whole = /^\s*(?:[-*•+]\s+)?~~/.test(raw) && /^\W*\([^()\d>→]*\)\W*$|^\s*[-–—:]/.test(left) && !pair(tidy(left))
       if (left !== raw && (half || whole || !/[\p{L}\p{N}]/u.test(left.replace(/^\s*\d+[.)]/, '')))) {
         if (section !== 'notes') lost(at, uncrossedMarks(as), CROSSED)
         continue
@@ -188,7 +188,7 @@ export function readLayout(text: string): Draft {
     const line = tidy(raw.replace(BULLET, ''))
     if (!line || /^([-=*_]\s*){3,}$/.test(line) || /^<!--.*-->$/.test(line)) continue
     const heading = /^\s*(#+)\s*(.*?)\s*#*\s*$/.exec(raw)
-    if (section === 'wire' && !heading && amongWires(tidy(line).replace(/[:.]$/, ''), lines.slice(i + 1).find((l) => l.trim()), known, forms) && (lines[i - 1]?.trim() || !/^notes?\b/i.test(tidy(line)))) {
+    if (section === 'wire' && !heading && amongWires(tidy(line).replace(/[:.]$/, ''), lines.slice(i + 1).find((l) => l.trim()), known, forms)) {
       lost(at, as)
       continue
     }

@@ -155,7 +155,7 @@ const NAMED = /^[A-Z]{1,3}\d{0,3}$/
 type Listed = readonly string[]
 /** Whether a cell only names parts that are listed: "M1, M2", "Motors", "Arduino Uno". */
 const namesListed = (cell: string, listed: Listed): boolean => each(cell).every((name) => {
-  const words = single(tokens(name))
+  const words = single(tokens(name.replace(/\([^()]*\)/g, '')))
   return words.length > 0 && listed.some((l) => words.every((w) => single(tokens(l)).includes(w)))
 })
 const startsListed = (cell: string, listed: Listed): boolean => listed.some((l) => cell.toLowerCase().startsWith(l) && /^[\s.:/_-]/.test(cell.slice(l.length)))
@@ -166,6 +166,8 @@ function below(title: Section, next: readonly string[], now: Section | null, col
   if (headings(next)) return 'new'
   const said = next.map((c) => c.trim()).filter(Boolean)
   const has = (c: Column) => !!columns?.at.has(c) && !!next[columns.at.get(c)!]?.trim()
+  const ref = next[columns?.at.get('ref') ?? -1]?.trim()
+  if (title === 'place' && ref && has('part') && !namesListed(ref, listed)) return 'more'
   // A part that's been listed already is being put somewhere, unless parts go by what they are and there's another of them.
   if (title === 'place' && said.length > 1 && namesListed(said[0]!, listed) && !(placed && has('part') && has('place') && !columns!.at.has('ref'))) return 'new'
   if (joinsTwo(said, listed)) {

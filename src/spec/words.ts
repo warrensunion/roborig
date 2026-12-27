@@ -28,7 +28,7 @@ export const UNSURE = /\?\s*(?:$|[),;|])|(?:^|[\s(])\?/
 const KINDS = new Set('motor wheel sensor driver battery board caster chassis frame pack servo main left right front back rear middle center centre upper lower top bottom drive the and'.split(' '))
 /** What's written with a name and isn't part of it, such as "removed" in "CA (removed)", or null. */
 export function beyondName(ref: string, says: string): string | null {
-  const rest = /^(?:[A-Z]{1,3}\d{1,3}|[A-Z]{1,2})\s+(.+)$/.exec(ref)?.[1] ?? /(?:\s*[(:–—]|\s-\s)(.+)$/.exec(ref)?.[1] ?? (changesIt(ref) ? ref : '')
+  const rest = /^(?:[A-Z]{1,3}\d{1,3}|[A-Z]{1,2})\s+(.+)$/.exec(ref)?.[1] ?? /(?:\s*[(:–—]|\s-\s)(.+)$/.exec(ref)?.[1] ?? (changesIt(ref) || /\b(upside|mirrored|flipped|inverted|reversed|rotated|turned|tilted)\b/i.test(ref) ? ref : '')
   const known = tokens(says)
   // "TT motor 1" is only which one it is.
   const left = single(tokens(rest.replace(/(?:^|\s+)#?\d+$/, ''))).filter((t) => (t.length > 1 || /\d/.test(t)) && !KINDS.has(t) && !known.includes(t) && !/^(?!x)[a-z]{1,3}\d{1,3}$/.test(t))
