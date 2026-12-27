@@ -27,6 +27,8 @@ export class Wiring {
   private readonly analogInputs: { input: Input; node: number }[] = []
   private readonly onConflict: (pins: string[]) => void
   private readonly fighting = new Set<number>()
+  /** Wires to look at once every pin that's changing has changed. */
+  private changing: Set<number> | null = null
 
   /** `groundOf` gives the net of the GND pin on the part that owns a pin, or -1 if it has none. */
   constructor(assembly: Assembly, groundOf: (pin: string) => number, onConflict: (pins: string[]) => void) {
@@ -52,6 +54,15 @@ export class Wiring {
   driving(pin: string): (state: PinDrive) => void {
     const drive = this.driveOn(this.net(pin), pin)
     return (state) => drive.set(state, 0)
+  }
+
+  /** For a chip that changes several pins at the same moment. None of them fight in between. */
+  together(change: () => void): void {
+    this.changing = new Set()
+    change()
+    const nets = this.changing
+    this.changing = null
+    for (const net of nets) this.checkClash(net)
   }
 
   private driveOn(net: Net, pin: string): SignalOut {
@@ -100,13 +111,17 @@ export class Wiring {
   }
 
   private refresh(net: number): void {
-    const drives = [...(this.drives.get(net) ?? [])]
-    const strong = drives.filter(([, d]) => d.state === 'low' || d.state === 'high')
+    if (this.changing) this.changing.add(net)
+    else this.checkClash(net)
+    for (const input of this.inputs.get(net) ?? []) this.apply(input, this.level(net, input.ground))
+  }
+
+  private checkClash(net: number): void {
+    const strong = [...(this.drives.get(net) ?? [])].filter(([, d]) => d.state === 'low' || d.state === 'high')
     const clash = strong.some(([, d]) => d.state !== strong[0]![1].state)
     if (clash && !this.fighting.has(net)) this.onConflict(strong.map(([pin]) => pin))
     if (clash) this.fighting.add(net)
     else this.fighting.delete(net)
-    for (const input of this.inputs.get(net) ?? []) this.apply(input, this.level(net, input.ground))
   }
 
   /** Re-reads inputs on current-carrying wires. Call after each circuit slice. */

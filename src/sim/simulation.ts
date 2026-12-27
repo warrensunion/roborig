@@ -215,7 +215,7 @@ export class Simulation {
         this.onSlice?.()
       }
       this.slice = pinChanged ? shortest : Math.min(longest, this.slice * 2)
-      if (pinChanged) this.board!.syncPins!()
+      if (pinChanged) this.wiring.together(() => this.board!.syncPins!())
       while (this.due.length && this.due[0]!.cycle <= this.cycle) this.due.shift()!.run()
     }
 
