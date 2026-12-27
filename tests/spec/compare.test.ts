@@ -65,6 +65,41 @@ describe('putting everything back', () => {
   })
 })
 
+describe('one place for one part', () => {
+  const HOLDS_ONE = 'chassis.front'
+  const taken = (robot: typeof plan.robot) => robot.mounts.filter((m) => m.to === HOLDS_ONE).map((m) => m.port)
+  // They took the sensor off, and put another of their own there.
+  const other = addPart(removePart(plan.robot, 'sensor'), LIBRARY, LIBRARY.get('hc-sr04')!, { port: 'back', to: HOLDS_ONE, offset: [0, 0], turn: 0 })
+  it('isn’t given to a second one by putting a line back', () => {
+    expect(() => putBack(other.robot, plan, at('HC-SR04'), LIBRARY)).toThrow('is where that goes')
+    expect(taken(putAllBack(other.robot, plan, plan.findings, LIBRARY))).toEqual([`${other.instance}.back`])
+  })
+  it('isn’t given to a second one by an answer', () => {
+    const spec = WALL_STOPPER.replace('HC-SR04', 'L298N')
+    const [before, after] = [read(spec), read(spec, { 'part sensor': 'hc-sr04' })]
+    const mine = addPart(before.robot, LIBRARY, LIBRARY.get('hc-sr04')!, { port: 'back', to: HOLDS_ONE, offset: [0, 0], turn: 0 })
+    const next = bring(mine.robot, before.robot, after.robot, LIBRARY)
+    expect(taken(next)).toEqual([`${mine.instance}.back`])
+    // The spec's own says it isn't on the robot, and so do its wires.
+    expect(compare(after, next, LIBRARY).marks.get(after.findings.find((f) => f.kind === 'part' && f.text.startsWith('sensor'))!.row)).toBe('missing')
+    expect(next.wires.some((w) => w.to.startsWith('sensor.'))).toBe(false)
+  })
+  it('can still swap two over', () => {
+    const swapped = { ...plan.robot, mounts: plan.robot.mounts.map((m) => ({ ...m, to: m.to === 'chassis.motorLeft' ? 'chassis.motorRight' : m.to === 'chassis.motorRight' ? 'chassis.motorLeft' : m.to })) }
+    expect(() => putBack(swapped, plan, at('left motor   chassis'), LIBRARY)).toThrow('Right motor is where that goes')
+    expect(shape(putAllBack(swapped, plan, plan.findings, LIBRARY))).toEqual(shape(plan.robot))
+  })
+  it('goes for the board as well', () => {
+    const spec = WALL_STOPPER.replace('Arduino Uno R3', 'some clone')
+    const [before, after] = [read(spec), read(spec, { 'part uno': 'uno-r3' })]
+    const mine = addPart(before.robot, LIBRARY, LIBRARY.get('uno-r3')!, { port: 'base', to: 'chassis.deck', offset: [-0.035, 0], turn: 0 })
+    const next = bring(mine.robot, before.robot, after.robot, LIBRARY)
+    expect(Object.values(next.parts).filter((p) => p.part === 'uno-r3')).toHaveLength(1)
+    expect(next.parts[mine.instance]).toBeDefined()
+    expect(() => putBack(next, after, after.findings.find((f) => f.text.includes('some clone'))!, LIBRARY)).toThrow('one board')
+  })
+})
+
 describe('an answer', () => {
   const spec = WALL_STOPPER.replace('TB6612FNG', 'L298N')
   const [before, after] = [read(spec), read(spec, { 'part driver': 'tb6612fng' })]

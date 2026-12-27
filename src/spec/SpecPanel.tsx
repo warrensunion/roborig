@@ -1,67 +1,46 @@
 // A person's build spec, beside the robot it describes. They open one here, and then see every line of it next to what it
 // became, with a question wherever the spec didn't say enough.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Material } from '../core/format.ts'
 import type { Session, State } from '../app/session.ts'
 import type { StageScene } from '../app/stage/scene.ts'
 import type { Build } from '../app/build/useBuild.ts'
-import { boardOf } from '../app/build/robot.ts'
 import { TASKS } from '../app/examples.ts'
-import { bring } from './compare.ts'
 import { makeFrom, openFile } from './job.ts'
 import { Lines } from './Lines.tsx'
 import { askClaude, readText, type Read } from './open.ts'
 import { MAKE } from './settle.ts'
-import { planFor, withSource, type Source, type Spec } from './spec.ts'
+import { planFor, type Source } from './spec.ts'
 import { Start } from './Start.tsx'
+import { take, takeAnswer } from './take.ts'
 import { the } from './words.ts'
 import '../app/steps.css'
 import './spec.css'
 
 interface Props { session: Session; state: State; build: Build; scene: StageScene | null; open: boolean; onSketch: () => void }
 type Prose = Extract<Read, { kind: 'prose' }>
+/** Something said about one robot, which is no use beside another. */
+interface About<T> { id: string; what: T }
 
 export default function SpecPanel({ session, state, build, scene, open, onSketch }: Props) {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [prose, setProse] = useState<Prose | null>(null)
+  const [prose, setProse] = useState<About<Prose> | null>(null)
+  const [note, setNote] = useState<About<string> | null>(null)
   const [over, setOver] = useState(false)
   /** Whether they asked for another spec while one is open. */
   const [again, setAgain] = useState(false)
   const { id } = state.example
   const spec = again ? null : state.spec
-  const now = useRef(id)
-  now.current = id
+  const about = <T,>(what: T | null): About<T> | null => (what === null ? null : { id: session.get().example.id, what })
   useEffect(() => {
     setProblem(null)
     setAgain(false)
   }, [id])
 
-  /** Puts a spec's robot on the bench, or adds to the one that's there. */
-  const take = useCallback((sources: readonly Source[], onto: Spec | null) => {
-    if (!sources.length) return
-    const next = sources.reduce<Spec | null>(withSource, onto)!
-    const { library, robot, custom } = session.get()
-    const { plan } = planFor(next.sources, library, TASKS, next.answers)
-    if (onto) {
-      const before = planFor(onto.sources, library, TASKS, onto.answers).plan
-      const brought = bring(robot, before.robot, plan.robot, library)
-      session.setSpec(next, { robot: brought, task: plan.task !== before.task ? plan.task : null })
-      const sketch = sources.find((s) => s.kind === 'written' && s.draft.sketch)
-      if (sketch?.kind === 'written') {
-        session.openSketch(sketch.draft.sketch!)
-        // The same as when it comes with the spec.
-        if (boardOf(brought, library)) void session.upload(false)
-      }
-      return
-    }
-    if (!plan.findings.length) throw new Error('That’s only a sketch. Open it together with the spec it goes with, or on its own with “Open a file” in Build')
-    const used = new Set(Object.values(plan.robot.parts).map((p) => p.part))
-    void session.openProject({ robot: plan.robot, parts: custom.filter((p) => used.has(p.id)), task: plan.task, sketch: plan.sketch }, next)
-  }, [session])
-
   const tried = useCallback(async (what: string, how: () => Promise<void> | void) => {
     setProblem(null)
+    setNote(null)
     setBusy(what)
     try {
       await how()
@@ -74,50 +53,44 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
 
   const read = (files: readonly File[]) => {
     if (!files.length || busy) return
-    const [started, onto] = [id, spec]
+    const [started, add] = [id, !!spec]
     void tried(`Reading ${files.length > 1 ? `${files.length} files` : files[0]!.name}…`, async () => {
       const got: Source[] = []
+      let found: Prose | null = null
       setProse(null)
-      for (const f of files) {
-        const r = await openFile(f)
-        if (r.kind === 'prose') setProse(r)
-        else got.push(r)
+      try {
+        for (const f of files) {
+          const r = await openFile(f)
+          if (r.kind === 'prose') found = r
+          else got.push(r)
+        }
+        if (got.length && session.get().example.id !== started) throw new Error(`You opened another robot while ${files.length > 1 ? 'those were' : 'that was'} being read, so nothing was done with ${files.length > 1 ? 'them' : 'it'}`)
+        setNote(about(take(session, got, add)))
+      } finally {
+        // Last, because the ones that could be read may have opened a robot of their own.
+        setProse(about(found))
       }
-      // They may have opened another robot while it was being read.
-      if (now.current === started) take(got, onto)
     })
   }
   const paste = (text: string) => void tried('Reading…', () => {
     const r = readText(text)
-    if (r.kind === 'written') take([r], spec)
-    else if (r.kind === 'prose') setProse(r)
+    if (r.kind === 'written') setNote(about(take(session, [r], !!spec)))
+    else if (r.kind === 'prose') setProse(about(r))
   })
 
   const answer = (key: string, value: string, piece: number | null, name: string) => {
-    const from = state.spec
-    if (!from || busy) return
-    /** `old` is the library from before a part was made for this. Its name alone could match the line now. */
-    const settleOn = (value: string, old = session.get().library) => {
-      const { library, robot } = session.get()
-      const answers = { ...from.answers, [key]: value }
-      // The front it had before may point up now.
-      if (key === 'cad up') delete answers['cad front']
-      const before = planFor(from.sources, old, TASKS, from.answers).plan
-      const after = planFor(from.sources, library, TASKS, answers).plan
-      const brought = bring(robot, before.robot, after.robot, library)
-      session.setSpec({ ...from, answers }, { robot: brought })
-    }
-    if (!value.startsWith(MAKE)) return void tried('Working…', () => settleOn(value))
-    const cad = from.sources.find((s) => s.kind === 'cad')
+    if (busy) return
+    if (!value.startsWith(MAKE)) return void tried('Working…', () => takeAnswer(session, key, value))
     void tried(`Making ${the(name)}…`, async () => {
-      const started = id
-      const { library } = session.get()
+      const { spec: from, library } = session.get()
+      const cad = from?.sources.find((s) => s.kind === 'cad')
+      if (!from || !cad || piece === null) return
       const { stand } = planFor(from.sources, library, TASKS, from.answers)
-      if (!cad || piece === null || !stand) return
+      if (!stand) return
       const { part } = await makeFrom(cad.file, piece, stand, name, value.slice(MAKE.length) as Material, library)
-      if (now.current !== started) return
+      if (session.get().example.id !== id) throw new Error(`You opened another robot while ${the(name)} was being made, so it wasn’t kept`)
       session.addPart(part)
-      settleOn(part.id, library)
+      takeAnswer(session, key, part.id, library)
     })
   }
 
@@ -147,10 +120,10 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
         read([...e.dataTransfer.files])
       }}
     >
-      <p className="spec-busy" role="status">{busy}</p>
+      <p className="spec-busy" role="status">{busy ?? (note?.id === id ? note.what : null)}</p>
       {problem && <p className="import-error" role="alert">{/[.?!]$/.test(problem) ? problem : `${problem}.`}</p>}
-      {prose && <Prose prose={prose} onClose={() => setProse(null)} />}
-      {spec ? <Lines key={id} session={session} state={state} spec={spec} build={build} scene={scene} busy={!!busy} onAnswer={answer} onFiles={read} onAnother={() => setAgain(true)} onSentences={(file) => setProse({ kind: 'prose', file, what: 'partly written in sentences' })} onProblem={setProblem} onSketch={onSketch} />
+      {prose?.id === id && <Prose prose={prose.what} onClose={() => setProse(null)} />}
+      {spec ? <Lines key={id} session={session} state={state} spec={spec} build={build} scene={scene} busy={!!busy} onAnswer={answer} onFiles={read} onAnother={() => setAgain(true)} onSentences={(file) => setProse(about<Prose>({ kind: 'prose', file, what: 'partly written in sentences' }))} onProblem={setProblem} onSketch={onSketch} />
         : <Start onFiles={read} onText={paste} busy={!!busy} onBack={again ? () => setAgain(false) : null} />}
     </section>
   )

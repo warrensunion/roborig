@@ -54,7 +54,7 @@ export function mustBuild(robot: RobotFile, library: PartLibrary): void {
     for (const ref of [m.port, m.to]) mustBeFree(before, library, ref)
   })
 }
-function mustBeFree(robot: RobotFile, library: PartLibrary, ref: string): void {
+export function mustBeFree(robot: RobotFile, library: PartLibrary, ref: string): void {
   const taken = takenBy(robot, library, ref)
   if (taken) throw new Error(`The ${nameOf(robot, library, taken)} is already there`)
 }

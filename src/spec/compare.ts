@@ -1,9 +1,11 @@
 // Holds a robot up against its spec: which lines are on it, which were changed by hand, and how to put one back.
-import { posesOf } from '../cad/import/mount.ts'
-import { instanceOf, type Wire } from '../app/build/robot.ts'
+import { nameOf, posesOf } from '../cad/import/mount.ts'
+import { boardOf, instanceOf, takenBy, type Wire } from '../app/build/robot.ts'
 import { assemble, type PartLibrary } from '../core/assembly.ts'
 import type { RobotFile } from '../core/format.ts'
 import type { Finding, Plan } from './settle.ts'
+
+type Mount = RobotFile['mounts'][number]
 
 export type Mark = 'there' | 'missing' | 'differs'
 export interface Compared {
@@ -60,6 +62,8 @@ export function openPins(plan: Plan, robot: RobotFile, library: PartLibrary): { 
   })
 }
 
+const boardsOn = (robot: RobotFile, library: PartLibrary) => Object.keys(robot.parts).filter((i) => library.get(robot.parts[i]!.part)?.category === 'board')
+
 /** What's left once anything with nothing to hold it, and every wire to nowhere, is gone. */
 function whole(robot: RobotFile): RobotFile {
   const on = new Set(robot.parts[robot.root] ? [robot.root] : [])
@@ -82,7 +86,7 @@ function whole(robot: RobotFile): RobotFile {
 
 /**
  * Brings the robot up to date after an answer. Only what the answer changed is changed: anything done by hand since stays
- * as it is. `was` is what the spec came to before.
+ * as it is, and keeps its place if the answer would put something else there. `was` is what the spec came to before.
  */
 export function bring(now: RobotFile, was: RobotFile, next: RobotFile, library: PartLibrary): RobotFile {
   const merged = <T>(mine: Map<string, T>, old: Map<string, T>, fresh: Map<string, T>): T[] => [...new Set([...mine.keys(), ...fresh.keys()])].flatMap((k) => {
@@ -94,20 +98,55 @@ export function bring(now: RobotFile, was: RobotFile, next: RobotFile, library: 
   const firmware = (r: RobotFile) => new Map(Object.entries(r.firmware).map(([id, f]) => [id, [id, f] as const]))
   const mounts = (r: RobotFile) => new Map(r.mounts.map((m) => [instanceOf(m.port), m]))
   const wires = (r: RobotFile) => new Map(r.wires.map((w) => [keyOf(w), w]))
-  const robot = whole({
+  const all: RobotFile = {
     ...now,
     root: !now.parts[now.root] || (now.root === was.root && next.root !== was.root) ? next.root : now.root,
     parts: Object.fromEntries(merged(parts(now), parts(was), parts(next))),
     firmware: Object.fromEntries(merged(firmware(now), firmware(was), firmware(next))),
-    mounts: merged(mounts(now), mounts(was), mounts(next)),
+    mounts: [],
     wires: merged(wires(now), wires(was), wires(next)),
-  })
+  }
+  const mine = mounts(now)
+  if (boardOf(now, library)) for (const i of boardsOn(all, library).slice(1)) if (!now.parts[i]) delete all.parts[i]
+  const wanted = merged(mine, mounts(was), mounts(next)).filter((m) => all.parts[instanceOf(m.port)] && all.parts[instanceOf(m.to)])
+  const kept = (m: Mount) => same(m, mine.get(instanceOf(m.port)))
+  for (const m of [...wanted.filter(kept), ...wanted.filter((m) => !kept(m))]) {
+    // Where it was, if somewhere new is taken.
+    const free = [m, mine.get(instanceOf(m.port))].find((x) => x && all.parts[instanceOf(x.to)] && !takenBy(all, library, x.to) && !takenBy(all, library, x.port))
+    if (free) all.mounts.push(free)
+  }
+  const robot = whole(all)
   assemble(robot, library)
   return robot
 }
 
 /** Makes one line of the spec true again. Throws in plain words if something by hand is in its way. */
-export function putBack(robot: RobotFile, plan: Plan, f: Finding, library: PartLibrary): RobotFile {
+export const putBack = (robot: RobotFile, plan: Plan, f: Finding, library: PartLibrary): RobotFile => putTogether(robot, plan, [f], library)
+
+/** Some lines can only be true again together, such as those of two motors that swapped places. */
+function putTogether(robot: RobotFile, plan: Plan, lines: readonly Finding[], library: PartLibrary): RobotFile {
+  const next = lines.reduce((r, f) => withLine(r, plan, f), robot)
+  if (boardsOn(next, library).length > Math.max(1, boardsOn(robot, library).length)) throw new Error('A robot can only have one board so far')
+  for (const i of new Set(lines.flatMap((f) => (f.wire ? [] : f.instances)))) {
+    const mount = mountOf(next, i)
+    const by = mount && inTheWay(next, mount, library)
+    if (by) throw new Error(`${nameOf(next, library, by)} is where that goes`)
+  }
+  try {
+    assemble(next, library)
+    posesOf(next, library)
+  } catch {
+    throw new Error('Something else is where that goes, or it no longer fits')
+  }
+  return next
+}
+/** What's already in either of the two places this one joins. */
+function inTheWay(robot: RobotFile, mount: Mount, library: PartLibrary): string | null {
+  const others = { ...robot, mounts: robot.mounts.filter((m) => m !== mount) }
+  return takenBy(others, library, mount.to) ?? takenBy(others, library, mount.port)
+}
+
+function withLine(robot: RobotFile, plan: Plan, f: Finding): RobotFile {
   const want = plan.robot
   let next = robot
   if (f.wire) {
@@ -125,13 +164,19 @@ export function putBack(robot: RobotFile, plan: Plan, f: Finding, library: PartL
       mounts: f.kind === 'part' && next.parts[i] ? next.mounts : [...next.mounts.filter((m) => instanceOf(m.port) !== i), ...(mount ? [mount] : [])],
     }
   }
-  try {
-    assemble(next, library)
-    posesOf(next, library)
-  } catch {
-    throw new Error('Something else is where that goes, or it no longer fits')
-  }
   return next
+}
+
+/** This line, and those about whatever is where it wants to be, and so on round. */
+function chainOf(robot: RobotFile, plan: Plan, f: Finding, lines: readonly Finding[], library: PartLibrary): Finding[] {
+  const chain = [f]
+  for (const { instances } of chain) for (const i of instances) {
+    const mount = mountOf(plan.robot, i)
+    const by = mount && robot.parts[instanceOf(mount.to)] && inTheWay({ ...robot, mounts: robot.mounts.filter((m) => instanceOf(m.port) !== i) }, mount, library)
+    const theirs = by && lines.find((l) => l.kind === 'place' && l.instances.includes(by))
+    if (theirs && !chain.includes(theirs)) chain.push(theirs)
+  }
+  return chain
 }
 
 /** Makes every one of these lines true again, as far as it can. What something sits on may come later in the list, so it goes round again. */
@@ -142,7 +187,7 @@ export function putAllBack(robot: RobotFile, plan: Plan, lines: readonly Finding
     left = left.filter((f) => {
       if (compare(plan, next, library).marks.get(f.row) === 'there') return false
       try {
-        next = putBack(next, plan, f, library)
+        next = putTogether(next, plan, f.kind === 'place' ? chainOf(next, plan, f, left, library) : [f], library)
         return false
       } catch {
         return true
