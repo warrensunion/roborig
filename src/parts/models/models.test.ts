@@ -144,6 +144,22 @@ describe('HC-SR04', () => {
     within(mean(analog), mean(plain), 0.5)
   })
 
+  it('says so when TRIG and ECHO are swapped, on either kind of pin', async () => {
+    const swapped = async (more: [string, string][]) => {
+      const sim = await rig({
+        parts: { sensor: 'hc-sr04', uno: 'uno-r3', logic: 'logic' }, extra: [{ ...supplyOf(9), id: 'logic' }], task: facing(1.2136), firmware: 'echo-timer',
+        mounts: [['sensor.back', 'bench.edge'], ['uno.base', 'bench.top'], ['logic.base', 'bench.top']],
+        wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.5V', 'sensor.VCC'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.ECHO'], ['uno.D11', 'sensor.TRIG'], ...more],
+      })
+      sim.run(0.5)
+      const faults = sim.events.filter((e) => e.severity === 'fault').map((e) => e.message)
+      sim.dispose()
+      return [...new Set(faults)]
+    }
+    expect(await swapped([])).toEqual(['Short circuit: sensor.ECHO and uno.D12 are driving one wire high and low at once'])
+    expect(await swapped([['uno.A0', 'sensor.ECHO'], ['uno.A1', 'sensor.TRIG']])).toEqual(['Short circuit: sensor.ECHO and uno.D12 are driving one wire high and low at once'])
+  })
+
   it('says so when its power dips in the middle of a measurement, which cuts the pulse short', async () => {
     // A stalled motor on the sensor's own weak supply, switched on by the pulse itself: 1.5 A through 1 ohm.
     const sim = await rig({

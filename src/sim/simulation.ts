@@ -149,8 +149,10 @@ export class Simulation {
       drive(pin, high, low, ohms) {
         const [up, down] = [new Switch(node(high), node(pin), ohms), new Switch(node(pin), node(low), ohms)]
         elements.push(up, down)
+        const tell = sim.wiring.driving(`${id}.${pin}`)
         return {
           set(to) {
+            tell(to)
             up.closed = to === 'high'
             down.closed = to === 'low'
             // Read it back soon, or the pulse would come out up to a whole slice too long or short.
@@ -158,6 +160,7 @@ export class Simulation {
           },
         }
       },
+      driving: (pin) => sim.wiring.driving(`${id}.${pin}`),
       input: (pin, threshold, onChange) => sim.wiring.input(`${id}.${pin}`, threshold, onChange),
       connected: (pin) => sim.wiring.net(`${id}.${pin}`).pins.length > 1,
       digital: (pin) => sim.wiring.net(`${id}.${pin}`).logicOnly,

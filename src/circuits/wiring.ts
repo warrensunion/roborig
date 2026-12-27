@@ -45,8 +45,17 @@ export class Wiring {
   output(pin: string): SignalOut {
     const net = this.net(pin)
     if (!net.logicOnly) throw new Error(`${pin} shares a wire with a power or analog pin, so it must be driven through the circuit`)
-    const ground = this.groundOf(pin)
-    const drive: Drive = { state: 'float', volts: 0, ground }
+    return this.driveOn(net, pin)
+  }
+
+  /** Follows how a pin is driven through the circuit, where the volts are solved, so that two that fight are still noticed. */
+  driving(pin: string): (state: PinDrive) => void {
+    const drive = this.driveOn(this.net(pin), pin)
+    return (state) => drive.set(state, 0)
+  }
+
+  private driveOn(net: Net, pin: string): SignalOut {
+    const drive: Drive = { state: 'float', volts: 0, ground: this.groundOf(pin) }
     let onNet = this.drives.get(net.id)
     if (!onNet) this.drives.set(net.id, (onNet = new Map()))
     onNet.set(pin, drive)
