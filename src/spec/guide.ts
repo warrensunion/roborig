@@ -100,7 +100,7 @@ export function report(plan: Plan): string {
   const open = plan.findings.filter((f) => f.state !== 'ok')
   return [
     `${plan.robot.name}: ${Object.keys(plan.robot.parts).length} parts placed and ${plan.robot.wires.length} wires. Of ${plan.findings.length} lines, ${count('ok')} are fine, ${count('check')} to check, ${count('ask')} need an answer and ${count('waits')} are waiting for one.`,
-    ...open.map((f) => `${f.at} (${SAID[f.state]}): ${f.text}\n  ${f.note ?? ''}${f.state === 'ask' && f.question ? ` ${f.question.ask} It could be: ${f.question.choices.filter((c) => c.value).slice(0, 6).map((c) => c.label).join('; ')}.` : ''}`),
+    ...open.map((f) => `${f.at} (${SAID[f.state]}${f.unlike ? ', not quite as written' : ''}): ${f.text}\n  ${f.note ?? ''}${f.state === 'ask' && f.question ? ` ${f.question.ask} It could be: ${f.question.choices.filter((c) => c.value).slice(0, 6).map((c) => c.label).join('; ')}.` : ''}`),
     ...plan.gaps.map((g) => `No wire in the spec for ${sayGap(g)}`),
     plan.task ? `It would be tested on: ${plan.task.title}.` : 'It doesn’t say what to test it on.',
   ].join('\n')

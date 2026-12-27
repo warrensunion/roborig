@@ -12,6 +12,8 @@ export interface Match {
   note: string | null
   /** The nearest first. */
   others: PartFile[]
+  /** Whether each of the others is what the words say, and they only leave out which. */
+  any: boolean
   /** How many of them the words say there are. */
   count: number
 }
@@ -105,7 +107,7 @@ export function matchPart(says: string, library: PartLibrary): Match {
 function matchWords(says: string, library: PartLibrary): Match {
   const said = single(tokens(says))
   const parts = [...library.values()]
-  const answer = (state: Match['state'], part: PartFile | null, note: string | null, others: PartFile[] = []): Match => ({ state, part, note, others, count: 1 })
+  const answer = (state: Match['state'], part: PartFile | null, note: string | null, others: PartFile[] = [], any = false): Match => ({ state, part, note, others, any, count: 1 })
   const near = nearest(said, parts)
 
   const exactly = (look: Look) => parts.flatMap((part) => {
@@ -118,13 +120,13 @@ function matchWords(says: string, library: PartLibrary): Match {
   if (best) {
     const odd = best.left.filter(hasDigit)
     if (odd.length) return answer('ask', null, `Ours is the ${best.part.name}. The spec also says ${quoted(best.left)}, so it may be a different one.`, [best.part, ...near.filter((p) => p !== best.part)])
-    if (second && second.left.length === best.left.length && second.size === best.size) return answer('ask', null, 'That could be more than one of our parts.', exact.map((e) => e.part))
+    if (second && second.left.length === best.left.length && second.size === best.size) return answer('ask', null, 'That could be more than one of our parts.', exact.map((e) => e.part), true)
     return best.left.length ? answer('check', best.part, `Read as the ${best.part.name}. Nothing was done with ${quoted(best.left)}.`, near) : answer('ok', best.part, null, near)
   }
   const loosely = (look: Look) => parts.filter((p) => named(said, namesOf(p).loose.map(tokens).map(single), p, look)?.left.length === 0)
   const loose = [loosely(all), loosely(any)].find((l) => l.length) ?? []
   if (loose.length === 1) return answer('check', loose[0]!, `The spec doesn’t say which one, so this is the only one we have: ${loose[0]!.name}.`, near)
-  if (loose.length) return answer('ask', null, 'We have more than one of those.', loose)
+  if (loose.length) return answer('ask', null, 'We have more than one of those.', loose, true)
   return answer('ask', null, said.length ? `We don’t have “${says.trim()}”.` : 'The spec doesn’t say which part this is.', near)
 }
 

@@ -4,6 +4,7 @@ import { assemble } from '../../src/core/assembly.ts'
 import { TaskFile } from '../../src/core/format.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { readLayout } from '../../src/spec/layout.ts'
+import { matchPart } from '../../src/spec/match.ts'
 import { NEAR, sayGap, settle, type Answers } from '../../src/spec/settle.ts'
 import { ORIGINAL, shape, WALL_STOPPER } from './words.ts'
 
@@ -117,6 +118,22 @@ describe('a line the robot can’t do as written', () => {
   it('isn’t one that only had a guess in it, or that says what’s true anyway', () => {
     expect(place('chassis deck, 35 mm back', 'chassis deck')).toMatchObject({ state: 'check', unlike: false })
     expect(place('chassis, motor left', 'under the chassis at the front, motor left')).toMatchObject({ state: 'ok', unlike: false, note: null })
+  })
+})
+
+describe('a part chosen for a line', () => {
+  const chosen = (said: string, id: string) => read(WALL_STOPPER.replace('TB6612FNG', said), { 'part driver': id }).findings.find((f) => f.kind === 'part' && f.text.startsWith('driver'))!
+  it('isn’t what the line says, if the line says something else', () => {
+    expect(chosen('L298N', 'tb6612fng')).toMatchObject({ state: 'ok', unlike: true, note: expect.stringContaining('instead of what the spec says') })
+    expect(chosen('TB6612FNG', 'tb6612fng')).toMatchObject({ state: 'ok', unlike: false, note: null })
+    expect(chosen('TB6612FNG', 'hc-sr04')).toMatchObject({ unlike: true })
+  })
+  it('is what the line says, if it only left out which', () => {
+    const several = 'battery pack'
+    const { any, others } = matchPart(several, LIBRARY)
+    expect(any).toBe(true)
+    expect(chosen(several, others[0]!.id)).toMatchObject({ state: 'ok', unlike: false })
+    expect(chosen(several, 'tb6612fng')).toMatchObject({ unlike: true })
   })
 })
 

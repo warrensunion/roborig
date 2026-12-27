@@ -151,7 +151,11 @@ function partsOf(draft: Draft, library: PartLibrary, answers: Answers, foundFor:
       say(found, 'out', 'You left this out.', question)
     } else if (chosen) {
       part = chosen
-      say(found, 'ok', chosen === match.part ? null : row.piece !== null && chosen.category === 'custom' ? 'Uses its own shape from the CAD file.' : `You chose the ${chosen.name} for this.`, question)
+      const own = row.piece !== null && chosen.category === 'custom'
+      // Picking one of several it could be is only filling in what the spec left out.
+      const fits = chosen === match.part || own || (match.any && match.others.includes(chosen)) || !row.says.trim()
+      say(found, 'ok', chosen === match.part ? null : own ? 'Uses its own shape from the CAD file.' : fits ? `You chose the ${chosen.name} for this.` : `You chose the ${chosen.name} instead of what the spec says.`, question)
+      found.unlike = !fits
     } else {
       say(found, match.state, match.note, match.state === 'ok' ? null : question)
       if (row.doubt && match.part) say(found, 'check', row.doubt, question)

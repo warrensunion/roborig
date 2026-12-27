@@ -8,20 +8,16 @@ import type { Session, State } from '../app/session.ts'
 import type { StageScene } from '../app/stage/scene.ts'
 import { compare, openPins, putAllBack, putBack, type Compared, type Mark } from './compare.ts'
 import { canMake } from './job.ts'
-import { becomes } from './say.ts'
+import { becomes, shownAs, unused, verdict, wording, type Shown } from './say.ts'
 import { MAKE, NEAR, type Choice, type Finding, type Question } from './settle.ts'
 import { planFor, type Spec } from './spec.ts'
 import { Pick } from './Start.tsx'
 
 const SECTIONS: [Finding['kind'], string][] = [['stand', 'Which way it faces'], ['part', 'Parts'], ['place', 'Where things go'], ['wire', 'Wiring'], ['test', 'Test'], ['lost', 'Not used']]
-type Shown = 'fine' | 'check' | 'ask' | 'waits' | 'out' | 'changed'
-const SAID: Record<Shown, string> = { fine: 'On the robot', check: 'Worth checking', ask: 'Needs an answer', waits: 'Waiting', out: 'Left out', changed: 'Not as written' }
-const SIGN: Record<Shown, string> = { fine: '✓', check: '!', ask: '?', waits: '…', out: '–', changed: '≠' }
-type Filter = 'all' | 'ask' | 'check' | 'changed'
+const SAID: Record<Shown, string> = { fine: 'On the robot', but: 'Accepted, but not quite as written', check: 'Worth checking', ask: 'Needs an answer', waits: 'Waiting', out: 'Left out', changed: 'Not as written' }
+const SIGN: Record<Shown, string> = { fine: '✓', but: '≈', check: '!', ask: '?', waits: '…', out: '–', changed: '≠' }
+type Filter = 'all' | 'ask' | 'check' | 'but' | 'changed'
 
-const wording = (f: Finding) => `${f.text} ${f.note}`
-/** A line nothing on the robot came from, for now. */
-const unused = (f: Finding) => f.state === 'check' && f.kind !== 'stand' && !f.wire && !f.instances.length && !f.task
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 interface Props {
@@ -42,15 +38,12 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
     }
   }, [plan, robot, library])
   const agreed = useMemo(() => new Set(spec.agreed), [spec.agreed])
-  const shownAs = (f: Finding): Shown => {
-    if (f.state === 'ask' || f.state === 'waits' || f.state === 'out') return f.state
-    if ((marks.get(f.row) ?? 'there') !== 'there') return 'changed'
-    if (f.state !== 'check') return 'fine'
-    return !agreed.has(wording(f)) ? 'check' : unused(f) ? 'out' : 'fine'
-  }
-  const lines = plan.findings.map((f) => ({ f, as: shownAs(f), mark: marks.get(f.row) ?? 'there' as Mark }))
+  const lines = plan.findings.map((f) => {
+    const mark: Mark = marks.get(f.row) ?? 'there'
+    return { f, mark, as: shownAs(f, mark, agreed) }
+  })
   const how = (as: Shown) => lines.filter((l) => l.as === as).length
-  const [asks, checks, changed, waits, out] = [how('ask'), how('check'), how('changed'), how('waits'), how('out')]
+  const [asks, checks, but, changed, waits] = [how('ask'), how('check'), how('but'), how('changed'), how('waits')]
   const gaps = useMemo(() => openPins(plan, robot, library), [plan, robot, library]).filter((g) => !agreed.has(g.pin))
   const need = asks + gaps.length
   // Questions first. Once they're answered, everything.
@@ -100,13 +93,13 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
       </header>
 
       <div className="spec-state" role="status" ref={top} tabIndex={-1}>
-        <p><strong>{verdict({ asks, gaps: gaps.length, checks, unused: lines.filter((l) => l.as === 'check' && unused(l.f)).length, changed, out, extras, empty: isEmpty(robot) })}</strong>{waits > 0 && ` ${count(waits, 'line is', 'lines are')} waiting for ${asks === 1 ? 'that answer' : 'those answers'}.`}</p>
+        <p><strong>{verdict(lines, { gaps: gaps.length, extras, empty: isEmpty(robot) })}</strong>{waits > 0 && ` ${count(waits, 'line is', 'lines are')} waiting for ${asks === 1 ? 'that answer' : 'those answers'}.`}</p>
         <div className="spec-bar" aria-hidden="true">{lines.map(({ f, as }) => <i key={f.row} data-as={as} />)}</div>
       </div>
 
       {writer && sentences.length > 1 && <p className="spec-all">{sentences.length} lines are whole sentences, which RoboRig can’t read. <button type="button" className="link" onClick={() => onSentences(writer.file)}>Have Claude Code read them</button></p>}
       <div className="spec-filter" role="group" aria-label="Lines to show">
-        {([['all', 'Every line', lines.length], ['ask', 'Needs you', need], ['check', 'To check', checks], ['changed', 'Not as written', changed]] as const).map(([id, title, n]) => (
+        {([['all', 'Every line', lines.length], ['ask', 'Needs you', need], ['check', 'To check', checks], ['but', 'Not quite as written', but], ['changed', 'Not as written', changed]] as const).map(([id, title, n]) => (
           (id === 'all' || n > 0) && <button key={id} type="button" aria-pressed={showing === id} onClick={() => setFilter(id)}>{title} <span>{n}</span></button>
         ))}
       </div>
@@ -114,6 +107,7 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
       {showing === 'check' && checks > 1 && <p className="spec-all">Look each one over, or <button type="button" className="link" onClick={() => session.setSpec({ ...spec, agreed: [...spec.agreed, ...lines.filter((l) => l.as === 'check').map((l) => wording(l.f))] })}>say they’re all right</button>.</p>}
       {showing === 'changed' && changed > 1 && <p className="spec-all">These aren’t on the robot the way your spec has them. <button type="button" className="link" onClick={() => session.setRobot(putAllBack(robot, plan, lines.filter((l) => l.as === 'changed').map((l) => l.f), library))}>Do them all as written</button></p>}
       {build.problem && <p className="import-error" role="alert">{build.problem}.</p>}
+      {isEmpty(robot) && !plan.findings.some((f) => f.kind === 'part') && <p className="spec-all">Add a file with a parts list, or open one with a heading such as “Parts” and a line for each. The wires and places here are kept, and are used once there are parts.</p>}
       {(showing !== 'ask' || asks > 0) && <div className="spec-columns" aria-hidden="true"><span>Your spec</span><span>On the robot</span></div>}
       {SECTIONS.map(([kind, title]) => {
         const rows = lines.filter(({ f, as }) => f.kind === kind && (showing === 'all' || as === showing))
@@ -180,18 +174,6 @@ export function Lines({ session, state, spec, build, scene, busy, onAnswer, onFi
   )
 }
 
-function verdict({ asks, gaps, checks, unused, changed, out, extras, empty }: Record<'asks' | 'gaps' | 'checks' | 'unused' | 'changed' | 'out' | 'extras', number> & { empty: boolean }): string {
-  const bare = count(gaps, 'pin has', 'pins have')
-  if (asks) return `${count(asks, 'line needs', 'lines need')} an answer from you${gaps ? `, and ${bare} no wire` : ''}.`
-  if (empty) return 'There was nothing in it to build.'
-  if (changed) return `${count(changed, 'line isn’t', 'lines aren’t')} the way your spec has ${changed === 1 ? 'it' : 'them'}.`
-  const all = out ? `Your spec is on the robot, apart from ${count(out, 'line', 'lines')} left out` : 'Every line of your spec is on the robot'
-  if (gaps) return `${all}, but ${bare} no wire in it.`
-  if (unused) return `${count(unused, 'line of your spec wasn’t', 'lines of your spec weren’t')} used.`
-  if (checks) return `${all}, with ${count(checks, 'line', 'lines')} worth checking.`
-  return extras ? `${all}. The robot also has ${count(extras, 'thing', 'things')} your spec doesn’t.` : out ? `${all}.` : 'The robot matches every line of your spec.'
-}
-
 /** Every pin something can be joined to, the board's first. The answer is empty if it's to be left alone. */
 function PinList({ label, robot, library, not, onPick }: { label: string; robot: State['robot']; library: State['library']; not: string; onPick: (pin: string) => void }) {
   const others = Object.entries(robot.parts).filter(([i]) => i !== not).map(([i, { part }]) => ({ i, part: library.get(part)! })).filter(({ part }) => part.pins.length)
@@ -233,7 +215,7 @@ function Line({ f, as, becomes, chosen, busy, missing, shapes, answer, onPick, o
             onAnswer(v)
           }} />}
           <div className="spec-do">
-            {as === 'check' && !quick && <button type="button" onClick={onAgree}>{unused(f) ? 'Go without it' : 'That’s right'}</button>}
+            {as === 'check' && !quick && <button type="button" onClick={onAgree}>{unused(f) ? 'Go without it' : f.unlike ? 'Leave it like that' : 'That’s right'}</button>}
             {as === 'changed' && <button type="button" onClick={onRestore}>{missing ? 'Put it on' : 'Put it back'}</button>}
             {as !== 'ask' && as !== 'waits' && as !== 'changed' && f.question && !changing && !quick && <button type="button" className="link" onClick={() => setChanging(true)}>Change it</button>}
             {changing && as !== 'ask' && <button type="button" className="link" onClick={() => setChanging(false)}>Leave it</button>}
