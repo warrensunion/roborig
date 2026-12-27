@@ -453,3 +453,44 @@ it('finds room for a lot of parts without freezing the page', () => {
   const plan = sheet(`Ref,Part,Mounted on\nCH,Two-wheel chassis,base\n${Array.from({ length: 60 }, (_, i) => `X${i + 1},Ball caster,CH underside\n`).join('')}`)
   expect(plan.robot.mounts).toHaveLength(60)
 }, 5000)
+describe('a list is known by the parts it’s about', () => {
+  const PARTS = 'Ref,Part,Mounted on\nCH,Two-wheel chassis,base\nM1,TT motor,\nM2,TT motor,\nU1,Arduino Uno,\nS1,HC-SR04,\nB1,2 x 18650 holder,\nD1,TB6612FNG,\n'
+  it('for wires with no headings, even when a pin isn’t one we know', () => {
+    for (const first of ['B1 +,D1 VMOT,', 'U1 D12,S1 Trigger,', 'U1 D12,S1 TRIG,']) for (const gap of ['', ',,\n']) {
+      const plan = sheet(`${PARTS}${gap}Wiring,,\n${first}\nU1 5V,S1 VCC,\nU1 GND,S1 GND,\n`)
+      expect(plan.findings.filter((f) => f.kind === 'wire'), first).toHaveLength(3)
+      expect(plan.findings.filter((f) => f.kind === 'part'), first).toHaveLength(7)
+    }
+  })
+  it('for places with no headings', () => {
+    for (const first of ['Motors,"CH, one on each side",', '"M1, M2",CH motor mounts,', 'M1,CH motor left,', 'Arduino Uno,"CH deck, 35 mm back",']) {
+      const plan = sheet(`${PARTS}Placement,,\n${first}\nS1,CH front,\n`)
+      expect(plan.findings.filter((f) => f.kind === 'part'), first).toHaveLength(7)
+      expect(mount(plan, 's1')?.to, first).toBe('ch.front')
+      expect(plan.robot.mounts.length, first).toBeGreaterThan(1)
+    }
+  })
+  it('and notes are left as notes', () => {
+    for (const note of ['Notes:\nBefore: uno D3 -> driver PWMA', '\nNotes:\nBefore: uno D3 -> driver PWMA', '\nNotes:\n5V: red\nGND: black', '\n## Notes\n5V: red\nGND: black']) {
+      const plan = read(WALL_STOPPER.replace('\n## Test', `${note}\n\n## Test`))
+      expect(wires(plan), note).toEqual(wires(read(WALL_STOPPER)))
+      expect(says(plan), note).toBe(MATCHES)
+    }
+    const old = read(WALL_STOPPER.replace('\n## Test', '\n\nNotes:\nuno D3  driver PWMA\n\n## Test'))
+    expect(wires(old)).toEqual(wires(read(WALL_STOPPER)))
+    expect(line(old, 'uno D3')).toMatchObject({ kind: 'lost', state: 'check' })
+  })
+  it('and a remark beside its name is seen where it’s put, too', () => {
+    const plan = swap('caster       under the chassis, 70 mm back', 'caster (not fitted): under the chassis, 70 mm back')
+    expect(line(plan, 'not fitted')).toMatchObject({ state: 'check', note: 'Nothing was done with “not fitted”.' })
+    expect(line(swap('driver       chassis deck, 35 mm forward, turned 180', 'driver (TB6612FNG): chassis deck, 35 mm forward, turned 180'), 'TB6612FNG): ')).toMatchObject({ state: 'ok' })
+  })
+  it('and a shop’s count still counts', () => {
+    for (const h of ['Number bought', 'Total amount', 'Number needed', 'Total number', 'Amount ordered']) expect(line(sheet(`Ref,Part,${h},Mounted on\nCH,Two-wheel chassis,1,base\nM,TT motor,2,CH motor left\n`), 'TT motor', 'part'), h).toMatchObject({ state: 'check' })
+    expect(line(sheet('Ref,Part,Total amount,Mounted on\nCH,Two-wheel chassis,$4.50,base\nS1,HC-SR04,2.20,CH front\n'), 'S1', 'part')).toMatchObject({ state: 'ok' })
+  })
+  it('and a crossed-out line stays out, whatever is said after it', () => {
+    const plan = read(WALL_STOPPER.replace(/^caster +Ball caster$/m, '~~caster       Ball caster~~ (dropped)').replace(/^caster +under.*\n/m, ''))
+    expect(line(plan, 'dropped')).toMatchObject({ kind: 'lost', state: 'out', note: 'It’s crossed out.' })
+  })
+})

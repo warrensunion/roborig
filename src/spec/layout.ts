@@ -2,7 +2,7 @@
 // differences people make, such as bullets, tables and arrows, and gives back any line it can't use instead of dropping it.
 import { Problem } from '../cad/problem.ts'
 import { draftOf, MOST, tooMuch, type Draft, type NewRow } from './draft.ts'
-import { isWire, rowsFrom, sectionOf, type Section } from './table.ts'
+import { endsInPin, rowsFrom, sectionOf, type Section } from './table.ts'
 import { onlyGroups, saysWhere, underTitle } from './where.ts'
 import { changesIt, COLORS, colorOf, CROSSED, single, squeeze, tokens, uncrossed, uncrossedMarks } from './words.ts'
 
@@ -86,9 +86,19 @@ const LOUD_WIRES = /^(PWR|POWER|SIG|SIGNALS?|ELEC|CONN)\b/
 
 /** A line with all of one side crossed out: "uno A5 -> ~~sensor ECHO~~". */
 const HALF = /(?:[:=>→⟶➜\t]\s*|\s{2}|\s(?:[-–—]|to)\s+)~~[^~]+~~\s*$|^\s*(?:[-*•+]\s+)?~~[^~]+~~(?:\s*(?:[:=→⟶➜\t]|<?[-–—]{1,3}>)|\s{2}|\s(?:[-–—]|to)\s)/
-const twoEnds = (line: string): boolean => isWire(line.split(ARROW)) || isWire(pair(line) ?? [])
+/** Not the pin in "+ -> uno VIN". */
+const BULLET = /^\s*(?:[-*•+]|\d+[.)])\s+(?!(?:[-–—=]*>|[→⟶➜])\s)/
+/** What a line has between its two halves, and whether it's in a list. People write most of their wires the same way. */
+const formOf = (line: string): string => `${BULLET.test(line) ? '- ' : ''}${ARROW.test(line) ? '>' : /\sto\s/i.test(line) ? 'to' : /\t|\S\s{2,}\S/.test(line) ? 'gap' : /:\s/.test(line) ? ':' : 'none'}`
+/** Whether a line is a wire, either between two of the parts or written like the others. "5V: red" could be about any wire. */
+function likeWire(raw: string, known: ReadonlySet<string>, forms: ReadonlySet<string>): boolean {
+  const line = tidy(raw.replace(BULLET, ''))
+  const same = forms.has(formOf(raw)) && formOf(raw) !== 'none'
+  return (same && /^\d+\s+\S+$/.test(line)) || [line.split(ARROW), line.split(/\s+to\s+/i), pair(line) ?? []].some((ends) => ends.length > 1 && ends.slice(0, 2).every((e) => endsInPin(e))
+    && (same || ends.slice(0, 2).map((e) => single(tokens(e))).every((words) => (known.size ? known.has(words[0]!) : words.length > 1))))
+}
 /** Whether a word such as "Notes" or "Goal" is only in the middle of the wires, going by the next line. */
-const amongWires = (title: string, next: string | undefined): boolean => !!next && !/\S\s+\S+\s+\S/.test(title) && (sectionOf(title) ?? 'wire') !== 'wire' && twoEnds(tidy(next.replace(/^\s*[-*•]\s+/, '')))
+const amongWires = (title: string, next: string | undefined, known: ReadonlySet<string>, forms: ReadonlySet<string>): boolean => !!next && !/\S\s+\S+\s+\S/.test(title) && (sectionOf(title) ?? 'wire') !== 'wire' && likeWire(next, known, forms)
 /** Sections whose lines become something. */
 const kept = (section: Section | null) => section === 'part' || section === 'place' || section === 'wire'
 
@@ -119,6 +129,10 @@ export function readLayout(text: string): Draft {
   }
   /** The words the parts are called by. */
   const called = new Set<string>()
+  /** Those, and what the parts are. */
+  const known = new Set<string>()
+  /** How the wires are written. */
+  const forms = new Set<string>()
   /** A smaller title. It says something about what's under it, or only what kind of things they are, or else it's one more line nobody could use. */
   const titled = (title: string, at: string, as: string, lasts = false) => {
     under = title
@@ -163,17 +177,18 @@ export function readLayout(text: string): Draft {
         rows.push({ kind: 'part', at, text: uncrossedMarks(as), ref: '', says: tidy(left).replace(/^[-*•+]\s+|\s+[-–—]\s*$/g, ''), count: null, piece: null, doubt: 'Part of this line is crossed out.' })
         continue
       }
-      if (left !== raw && (half || !/[\p{L}\p{N}]/u.test(left.replace(/^\s*\d+[.)]/, '')))) {
+      const whole = /^\s*(?:[-*•+]\s+)?~~/.test(raw) && /^\W*\([^()]*\)\W*$|^\s*[-–—:]/.test(left) && !pair(tidy(left))
+      if (left !== raw && (half || whole || !/[\p{L}\p{N}]/u.test(left.replace(/^\s*\d+[.)]/, '')))) {
         if (section !== 'notes') lost(at, uncrossedMarks(as), CROSSED)
         continue
       }
       raw = left
     }
     // "+ -> uno VIN" starts with a pin, not a bullet.
-    const line = tidy(raw.replace(/^\s*(?:[-*•+]|\d+[.)])\s+(?!(?:[-–—=]*>|[→⟶➜])\s)/, ''))
+    const line = tidy(raw.replace(BULLET, ''))
     if (!line || /^([-=*_]\s*){3,}$/.test(line) || /^<!--.*-->$/.test(line)) continue
     const heading = /^\s*(#+)\s*(.*?)\s*#*\s*$/.exec(raw)
-    if (section === 'wire' && !heading && amongWires(tidy(line).replace(/[:.]$/, ''), lines.slice(i + 1).find((l) => l.trim()))) {
+    if (section === 'wire' && !heading && amongWires(tidy(line).replace(/[:.]$/, ''), lines.slice(i + 1).find((l) => l.trim()), known, forms) && (lines[i - 1]?.trim() || !/^notes?\b/i.test(tidy(line)))) {
       lost(at, as)
       continue
     }
@@ -212,6 +227,7 @@ export function readLayout(text: string): Draft {
     if (section === 'part') {
       const [ref, says] = pair(line) ?? ['', line]
       for (const w of single(tokens(ref || says))) called.add(w)
+      for (const w of single(tokens(`${ref} ${says}`))) if (/^[a-z]/.test(w)) known.add(w)
       rows.push({ kind: 'part', at, text: as, ref, says, count: null, piece: null, doubt: null })
     } else if (section === 'place') {
       const said = /^(?:the\s+)?(.+?)\s+((?:on|under|underneath|at|in|to|behind|below|above)\s.+)$/i.exec(line)
@@ -225,6 +241,7 @@ export function readLayout(text: string): Draft {
       const remark = aside && !colorOf(aside.trim().slice(1, -1)) ? aside.trim().slice(1, -1).trim() : null
       const drawn = (remark ? line.slice(0, -aside!.length) : line).replace(DRAWN, ' → ').trim()
       if (drawn === '→') continue
+      forms.add(formOf(raw))
       for (const w of wiresIn(drawn)) {
         if (/^\s*[\u2500-\u257F]/.test(line)) w.from ||= from
         rows.push({ kind: 'wire', at, text: as, from: w.from, to: w.to, color: w.color, under: w.under ?? under, aside: remark })
@@ -232,10 +249,10 @@ export function readLayout(text: string): Draft {
       }
     }
     else if (section === 'test') rows.push({ kind: 'test', at, text: as, says: line })
-    else if (section === 'sketch') (sketch ??= []).push(written[i]!)
-    else if (section === 'notes') {
+    else if (section === 'sketch' && !likeWire(raw, known, forms)) (sketch ??= []).push(written[i]!)
+    else if (section === 'notes' || section === 'sketch') {
       // Only a title in the wrong place would hide a wire under it.
-      if (twoEnds(line)) lost(at, as)
+      if (likeWire(raw, known, forms)) lost(at, as)
     } else {
       const named = /^(?:name|robot)\s*:\s*(.+)$/i.exec(line)
       const test = /^(?:goal|test|task|goal\s*\/\s*test)\s*:\s*(.+)$/i.exec(line)

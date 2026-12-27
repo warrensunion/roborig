@@ -95,12 +95,13 @@ export function settle(from: Draft, library: PartLibrary, tasks: readonly TaskFi
   for (const t of things) if (t.part && !Object.hasOwn(robot.parts, t.instance) && (t.found.state === 'ok' || t.found.state === 'check')) say(t.found, 'waits', `This is the ${t.part.name}. It goes on once there’s a place for it.`)
   const { wires, gaps } = wireUp(robot, tagsFor(robot, library), things, byWords, bySide(robot, things, library), draft, answers, foundFor, say)
   robot = { ...robot, wires }
+  const everyName = draft.rows.flatMap((r) => (r.kind === 'part' ? [r.ref, r.says, r.about ?? ''] : [])).join(' ')
   for (const r of draft.rows) {
     if (r.kind === 'wire') for (const [end, words] of [['from', r.from], ['to', r.to]]) said[`${end} ${r.id}`] = `${words} in ${r.under ?? ''}: ${r.from}, ${r.to}`
     if (r.kind === 'lost') say(foundFor(r), r.why ? 'out' : 'check', r.why ?? 'Couldn’t tell what this line is for, so it wasn’t used.')
-    const beyond = r.kind === 'part' ? beyondName(r.ref, r.says) : null
-    if (beyond) say(foundFor(r), 'check', `Nothing was done with “${beyond}”.`)
     const shared = r.kind === 'place' && draft.rows.some((o) => o.kind === 'part' && o.at === r.at)
+    const beyond = r.kind === 'part' ? beyondName(r.ref, r.says) : r.kind === 'place' && !shared && !r.exact ? beyondName(r.ref, everyName) : null
+    if (beyond) say(foundFor(r), 'check', `Nothing was done with “${beyond}”.`)
     if ((r.kind === 'part' || r.kind === 'wire' || (r.kind === 'place' && !shared)) && UNSURE.test(r.text) && !r.aside?.includes('?')) say(foundFor(r), 'check', 'There’s a question mark on this line.')
     if ('aside' in r && r.aside) say(foundFor(r), 'check', `Nothing was done with “${r.aside}”.`)
     if (r.kind === 'stand') say(foundFor(r), r.doubt && !Object.hasOwn(answers, r.key) ? 'check' : 'ok', Object.hasOwn(answers, r.key) ? null : r.doubt, { key: r.key, ask: r.ask, choices: r.choices })

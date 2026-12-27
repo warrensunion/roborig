@@ -31,7 +31,7 @@ export function beyondName(ref: string, says: string): string | null {
   const rest = /^(?:[A-Z]{1,3}\d{1,3}|[A-Z]{1,2})\s+(.+)$/.exec(ref)?.[1] ?? /(?:\s*[(:–—]|\s-\s)(.+)$/.exec(ref)?.[1] ?? (changesIt(ref) ? ref : '')
   const known = tokens(says)
   // "TT motor 1" is only which one it is.
-  const left = single(tokens(rest.replace(/\s*#?\d+$/, ''))).filter((t) => (t.length > 1 || /\d/.test(t)) && !KINDS.has(t) && !known.includes(t) && !/^(?!x)[a-z]{1,3}\d{1,3}$/.test(t))
+  const left = single(tokens(rest.replace(/(?:^|\s+)#?\d+$/, ''))).filter((t) => (t.length > 1 || /\d/.test(t)) && !KINDS.has(t) && !known.includes(t) && !/^(?!x)[a-z]{1,3}\d{1,3}$/.test(t))
   return left.length || changesIt(rest) ? rest.replace(/^[\s(:–—-]+|[\s)]+$/g, '') : null
 }
 

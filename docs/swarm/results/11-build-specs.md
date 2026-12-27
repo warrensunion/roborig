@@ -32,12 +32,13 @@ It takes text, spreadsheets, Word documents and CAD assemblies.
 ## How it was checked
 
 An agent wrote a robot down in two layouts without knowing how RoboRig reads them, then used the page. Agents that hadn't written the code
-reviewed it four times and found 15 problems, then 12, 10 and 6. All were reproduced and fixed, each with a test that failed first. Many of the
+reviewed it five times and found 15 problems, then 12, 10, 6 and 4. All were reproduced and fixed, each with a test that failed first. Many of the
 later ones came from the fixes before them. The worst: "The robot matches every line" about a robot with its motors at the wrong end.
 
-So specs are also changed at random. Across two spec files, the last 11,000 harmless changes, such as a "Notes" row partway down, never gave
-a wrong robot without a word. Of the last 8,300 that change what a line means, only one kind went by: taking ground from another pin on the same
-wire, which is the same circuit. A short version runs with the tests.
+So specs are also changed at random. Across three spec files, the last 5,000 harmless changes, such as a "Notes" row partway down, never gave
+a wrong robot without a word, and the last 5,000 that change what a line means were all noticed. A short version runs with the tests. On nine
+specs in other styles, one thing still got by: a stray "Notes" or "Firmware" just above the wires can hide them. The page then says how many
+pins have no wire, but not why.
 
 Another agent, using only the two tools, turned a page of prose into 10 parts and 19 wires. Each one matched the notes, and it named what the
 notes left out.

@@ -1,7 +1,7 @@
 // Reads tables, from a spreadsheet or from a page of text. Columns are known by their headings, whatever order they're in.
 import { MOST, tooMuch, type NewRow } from './draft.ts'
 import { isBase, underTitle } from './where.ts'
-import { changesIt, COLORS, countOf, CROSSED, uncrossed, uncrossedMarks } from './words.ts'
+import { changesIt, COLORS, countOf, CROSSED, single, tokens, uncrossed, uncrossedMarks } from './words.ts'
 
 export type Section = 'part' | 'place' | 'wire' | 'test' | 'sketch' | 'notes' | 'other'
 const SECTIONS: [Section, RegExp][] = [
@@ -130,33 +130,49 @@ function headings(cells: readonly string[]): Columns | null {
 }
 
 /** Whether a cell can be left without a word: there's nothing in it, or nothing about the robot. */
+/** Another column with a number of parts in it, which only matters if it's another number than the first one's. */
+const COUNTS = /\b(qty|quantity|units|count|pcs|pieces)\b/i
+const HOW_MANY = /^(?:(?:total )?(?:number|amount|no\.?)(?: of \w+)? (?:bought|ordered|needed|required|used|purchased)|total (?:number|amount)|(?:bought|ordered|needed|required))$/i
 function saysNothing(title: string, cell: string, wire: boolean): boolean {
   if (!cell) return true
   if (FITTED.test(title)) return /^(y|yes|true|✓|✔|☑)$/i.test(cell)
   if (/^(item|id)$/i.test(title) && /^\d+$/.test(cell)) return true
   if (LEFT_OFF.test(title)) return /^(n|no|false|0)$/i.test(cell)
   if (/^[\s\-–—_.·•]*$/.test(cell) || /^(n\/?a|none|nil)$/i.test(cell)) return true
+  if (HOW_MANY.test(title) && /^\d{1,3}$/.test(cell)) return false
   // A link that's a number is a length.
   if (SHOP.test(title) || aboutShop(title)) return !(/^(link|source)$/i.test(title) && /^[\d.]+\s*(mm|cm|in|v)?$/i.test(cell))
   return wire && LABEL.test(title) && !changesIt(cell)
 }
 /** How the end of a wire ends: "U1 5V", "S1.TRIG", "Motor +". */
 const PIN_LAST = /(?:[\s.:/_-]|^)(?:[ad]?\d{1,2}|vcc|vdd|vin|vm|vbat|gnd\d?|5v|3v3|3\.3v|sda|scl|rxd?|txd?|trig|echo|sig(?:nal)?|out|in|en|stby|pwm\w?|[ab]in\d|[ab]o\d|m[+-]|[+-]|plus|minus|positive|negative|red|black)\W*$/i
+export const endsInPin = (said: string): boolean => PIN_LAST.test(said)
 /** Whether a row is two ends of a wire. A number on its own is more likely the line's. */
-export const isWire = ([one, two]: readonly string[]): boolean => !!one && !!two && !/^\d+\W*$/.test(one) && PIN_LAST.test(one) && PIN_LAST.test(two)
+const isWire = ([one, two]: readonly string[]): boolean => !!one && !!two && !/^\d+\W*$/.test(one) && endsInPin(one) && endsInPin(two)
 /** A name from a drawing, such as "U1" or "CA". */
 const NAMED = /^[A-Z]{1,3}\d{0,3}$/
-type Listed = ReadonlySet<string>
+/** What the parts in the list so far are called, and what they are. */
+type Listed = readonly string[]
+/** Whether a cell only names parts that are listed: "M1, M2", "Motors", "Arduino Uno". */
+const namesListed = (cell: string, listed: Listed): boolean => each(cell).every((name) => {
+  const words = single(tokens(name))
+  return words.length > 0 && listed.some((l) => words.every((w) => single(tokens(l)).includes(w)))
+})
+const startsListed = (cell: string, listed: Listed): boolean => listed.some((l) => cell.toLowerCase().startsWith(l) && /^[\s.:/_-]/.test(cell.slice(l.length)))
+/** Whether a row is a wire between two listed parts, whatever its pins are called, or looks like a wire anyway. */
+const joinsTwo = (said: readonly string[], listed: Listed): boolean => isWire(said) || (said.length > 1 && said.slice(0, 2).every((c) => startsListed(c, listed)))
 /** What the rows under a title are: the start of another list, or more of the one that's there. */
-function below(title: Section, next: readonly string[], columns: Columns | null, listed: Listed): 'new' | 'more' | null {
+function below(title: Section, next: readonly string[], now: Section | null, columns: Columns | null, listed: Listed, placed: boolean): 'new' | 'more' | null {
   if (headings(next)) return 'new'
   const said = next.map((c) => c.trim()).filter(Boolean)
   const has = (c: Column) => !!columns?.at.has(c) && !!next[columns.at.get(c)!]?.trim()
-  const wire = isWire(said)
-  if (wire && title !== 'wire' && (has('to') || columns?.pinsOf.some((p) => next[p.column]?.trim()))) return 'more'
-  if (wire && title === 'wire') return 'new'
-  // A part that's been listed already is being put somewhere.
-  if (title === 'place' && said.length > 1 && listed.has(said[0]!.toLowerCase())) return 'new'
+  // A part that's been listed already is being put somewhere, unless parts go by what they are and there's another of them.
+  if (title === 'place' && said.length > 1 && namesListed(said[0]!, listed) && !(placed && has('part') && has('place') && !columns!.at.has('ref'))) return 'new'
+  if (joinsTwo(said, listed)) {
+    if (title === 'wire') return 'new'
+    if (now === 'wire' || has('to') || columns?.pinsOf.some((p) => next[p.column]?.trim())) return 'more'
+  }
+  if (now === 'place' && title === 'part' && said.length > 1 && namesListed(said[0]!, listed)) return 'more'
   // Notes can be in two columns as well.
   return (has('part') || has('number')) && (said.length > 2 || NAMED.test(said[0]!) || (title !== 'notes' && title !== 'sketch')) ? 'more' : null
 }
@@ -165,8 +181,6 @@ function suits(section: Section, { at, pinsOf }: Columns, next: readonly string[
   const has = (c: Column) => at.has(c) && !!next[at.get(c)!]?.trim()
   return section === 'wire' ? has('to') || pinsOf.some((p) => next[p.column]?.trim()) : section === 'place' && has('place')
 }
-/** Another column with a number of parts in it, which only matters if it's another number. */
-const COUNTS = /\b(qty|quantity|units|count|pcs|pieces)\b/i
 const REMARK = /^(nb|n\.b\.|todo|remember|important|warning|caution|tip)\b/i
 
 /** What the columns are if nobody says, going by what the table is about. */
@@ -196,10 +210,10 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
   let section = start
   let columns: Columns | null = null
   let titles: readonly string[] = []
-  const listed = new Set<string>()
+  const listed: string[] = []
   /** What's in the columns that nothing was read from. */
   const asideIn = (cells: readonly string[], used: readonly (number | undefined)[], wire = false, count: number | null = null) => cells
-    .flatMap((c, n) => (used.includes(n) || saysNothing(titles[n]?.trim() ?? '', c.trim(), wire) || (count !== null && COUNTS.test(titles[n] ?? '') && countOf(c).clear && countOf(c).count === count) ? [] : [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()])).join(', ') || null
+    .flatMap((c, n) => (used.includes(n) || saysNothing(titles[n]?.trim() ?? '', c.trim(), wire) || (count !== null && (COUNTS.test(titles[n] ?? '') || HOW_MANY.test(titles[n]?.trim() ?? '')) && countOf(c).clear && countOf(c).count === count) ? [] : [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()])).join(', ') || null
   for (const [i, written] of table.entries()) {
     const cells = written.map((c) => uncrossed(c.replace(/\s+/g, ' ')))
     const text = written.map((c) => c.trim()).filter(Boolean).join(' | ')
@@ -212,7 +226,7 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     const title = cells.filter((c) => c.trim()).length === 1 ? sectionOf(text) : null
     if (title) {
       const next = table.slice(i + 1).find((r) => r.some((c) => c.trim())) ?? []
-      const [is, short, idle] = [below(title, next, columns, listed), isTitle(text), title === 'notes' || title === 'sketch']
+      const [is, short, idle] = [below(title, next, section, columns, listed, out.some((r) => r.kind === 'place')), isTitle(text), title === 'notes' || title === 'sketch']
       // One such as "Electrical" can only name a few of the parts in a list that goes on after it.
       if (is === 'more' && short) continue
       if (is !== 'more' && (short || (!idle && (is === 'new' || (!columns && !out.length))))) {
@@ -231,9 +245,9 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     // Whatever the row before said, headings are the start of a list. A whole page of notes is still that.
     if (found && section !== start && (section === 'notes' || section === 'test' || section === 'sketch')) section = null
     if (section === 'notes' || section === 'sketch') {
-      // Under a row that says "Notes" there can still be a part or a wire.
+      // Under a row that only says "Notes" there can still be a part or a wire.
       const said = cells.map((c) => c.trim()).filter(Boolean)
-      if (section === 'notes' && said.length > 1 && (NAMED.test(said[0]!) || isWire(said))) out.push({ kind: 'lost', at: at(i), text, why: null })
+      if (said.length > 1 && (NAMED.test(said[0]!) || joinsTwo(said, listed))) out.push({ kind: 'lost', at: at(i), text, why: null })
       continue
     }
     if (section === 'test') {
@@ -292,7 +306,7 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
       else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, about, count, piece: null, doubt: null, aside })
     }
     const named = refs.length ? refs : says ? [says] : []
-    if (says) for (const n of named) listed.add(n.toLowerCase())
+    if (says) listed.push(...new Set([...named, says].map((n) => n.toLowerCase())))
     if (place) for (const ref of named) out.push({ kind: 'place', ...base, ref, says: place, exact: null, aside: says ? null : aside })
     if (!says && !(place && named.length)) out.push(text.includes('~~') ? { kind: 'lost', at: at(i), text: uncrossedMarks(text), why: CROSSED } : { kind: 'lost', ...base, why: null })
   }
