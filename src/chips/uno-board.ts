@@ -27,8 +27,10 @@ export const unoBoard: DeviceFactory = (ctx, program) => {
       const up = ctx.add(new Switch(rail, node, ctx.param('pinOhms')))
       const down = ctx.add(new Switch(node, gnd, ctx.param('pinOhms')))
       const pull = ctx.add(new Switch(rail, node, ctx.param('pullupOhms')))
+      const tell = ctx.driving(id)
       out = {
         set(drive) {
+          tell(drive)
           up.closed = drive === 'high'
           down.closed = drive === 'low'
           pull.closed = drive === 'pullup'

@@ -3,6 +3,10 @@
     "roborig": {
       "command": "node",
       "args": ["${CLAUDE_PROJECT_DIR:-.}/src/ai/mcp/server.ts", "${ROBORIG_ROBOT:-examples/wall-stopper}", "--blank"]
+    },
+    "roborig-spec": {
+      "command": "node",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/src/spec/mcp/server.ts"]
     }
   }
 }

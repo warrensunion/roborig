@@ -1,0 +1,21 @@
+Net,From Ref,From Pin,To Ref,To Pin,Type
+VBAT,BT1,+,U1,VIN,power
+VBAT,BT1,+,U2,VM,power
+GND,BT1,-,U1,GND,ground
+GND,BT1,-,U2,GND,ground
++5V,U1,5V,U2,VCC,power
++5V,U1,5V,S1,VCC,power
+GND,S1,GND,U1,GND,ground
+PWMA,U1,D5,U2,PWMA,signal
+AIN1,U1,D4,U2,AIN1,signal
+AIN2,U1,D2,U2,AIN2,signal
+PWMB,U1,D6,U2,PWMB,signal
+BIN1,U1,D7,U2,BIN1,signal
+BIN2,U1,D8,U2,BIN2,signal
+STBY,U1,D9,U2,STBY,signal
+TRIG,U1,D12,S1,TRIG,signal
+ECHO,U1,D11,S1,ECHO,signal
+MOT_L+,U2,AO1,M1,+,motor
+MOT_L-,U2,AO2,M1,-,motor
+MOT_R+,U2,BO1,M2,+,motor
+MOT_R-,U2,BO2,M2,-,motor

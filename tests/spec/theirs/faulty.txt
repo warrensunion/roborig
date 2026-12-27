@@ -1,0 +1,53 @@
+# Bumper Shy
+
+## Parts
+Brain          Arduino Uno R3
+Muscle board   SparkFun breakout, TB6621FNG
+Eyes           HC-SR04 distance sensor
+Camera         Pixy2 smart vision camera
+Power pack     2 x 18650 holder, cells in series
+Plate          acrylic body plate, cheap 2WD car kit
+Port motor     TT motor 1:48
+Stbd motor     TT motor 1:48
+Port wheel     kit wheel, 63 mm
+Stbd wheel     kit wheel, 63 mm
+Tail ball      ball caster
+
+## Where things go
+Plate          base
+Port motor     left bracket of Plate
+Stbd motor     right bracket of Plate
+Port wheel     Port motor, on the shaft pointing away from the body
+Stbd wheel     Stbd motor, on the shaft pointing away from the body
+Tail ball      Plate, underneath, in the middle, 70 mm back
+Power pack     Plate, underneath, in the middle, 5 mm back
+Brain          Plate, top, 35 mm back
+Muscle board   Plate, top, 35 mm forward, turned 180
+Eyes           Plate, front edge, sensor spot, looking ahead
+Camera         Plate, top, in the middle, turned to look ahead
+
+## Wiring
+Muscle board AO1    Port motor +
+Muscle board AO2    Port motor -
+Muscle board BO1    Stbd motor +
+Muscle board BO2    Stbd motor -
+Brain 12            Eyes Trig
+Brain 11            Eyes Echo
+Brain 5             Muscle board PWMA
+Brain 4             Muscle board AIN1
+Brain 2             Muscle board AIN2
+Brain 6             Muscle board PWMB
+Brain 7             Muscle board BIN1
+Brain 9             Muscle board STBY
+Power pack +        Brain VIN
+Power pack +        Muscle board VM
+Power pack -        Brain GND
+Power pack -        Muscle board GND
+Brain 5V            Muscle board VCC
+Brain 5V            Eyes VCC
+Eyes GND            Brain GND
+Brain 5V            Camera 5V
+Brain GND           Camera GND
+
+## Test
+See if it stops before it reaches a wall.

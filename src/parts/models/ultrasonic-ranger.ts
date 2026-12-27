@@ -21,11 +21,12 @@ export function beam(halfAngle: number): Vec3[] {
 export const ultrasonicRanger: DeviceFactory = (ctx) => {
   const board = ctx.name('board')
   const rays = beam(ctx.param('halfAngle'))
-  const echo = ctx.output('ECHO')
+  const echo = ctx.digital('ECHO') ? ctx.output('ECHO') : ctx.drive('ECHO', 'VCC', 'GND', ctx.param('echoOhms'))
   ctx.add(new Resistor(ctx.node('VCC'), ctx.node('GND'), 5 / ctx.param('amps')))
   const supply = () => ctx.volts('VCC', 'GND')
   let powered = false
   let complained = false
+  let cutShort = false
   let busy = false
   let raisedAt = 0
   let last = 0
@@ -70,6 +71,10 @@ export const ultrasonicRanger: DeviceFactory = (ctx) => {
       const now = supply() >= ctx.param('minVolts')
       if (now === powered) return
       powered = now
+      if (busy && !now && !cutShort) {
+        ctx.report('warning', `Its power fell below the ${ctx.param('minVolts')} V it needs in the middle of a measurement, so that reading is wrong`)
+        cutShort = true
+      }
       echo.set('low', 0)
     },
   }

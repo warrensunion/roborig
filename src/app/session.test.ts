@@ -3,8 +3,9 @@ import { PartFile } from '../core/format.ts'
 import { LIBRARY } from '../parts/library.ts'
 import type { FromWorker, ToWorker } from '../sim/protocol.ts'
 import { addPart, addWire, emptyRobot, removePart, renamePart } from './build/robot.ts'
-import type { Keeper, Kept } from './build/keep.ts'
+import { Kept as KeptRobot, type Keeper, type Kept } from './build/keep.ts'
 import { withFaces } from './build/seats.ts'
+import { readLayout } from '../spec/layout.ts'
 import { EXAMPLES, TASKS } from './examples.ts'
 import { Session } from './session.ts'
 
@@ -522,6 +523,59 @@ describe('keeping work', () => {
     expect(again.get()).toMatchObject({ mine: [], example: { id: EXAMPLES[0]!.id }, robot: EXAMPLES[0]!.robot })
     again.keepNow()
     expect(robots.has(id)).toBe(true)
+  })
+  it('keeps the spec a robot came from, with what was answered, and the robot even if the spec goes bad', async () => {
+    const { open, robots } = storage()
+    const s = open()
+    const spec = { sources: [{ kind: 'written' as const, file: 'my spec.txt', draft: readLayout('## Parts\nuno: Arduino Uno\n') }], answers: { 'part uno': 'uno-r3' }, agreed: [] }
+    await s.openProject({ robot: addPart(emptyRobot('From a spec'), LIBRARY, part('uno-r3'), null).robot, parts: [], task: null, sketch: null }, spec)
+    const { id } = s.get().example
+    s.setSpec({ ...spec, agreed: ['line 2'] })
+    s.choose(EXAMPLES[0]!.id)
+    expect(s.get().spec).toBeNull()
+    s.choose(id)
+    expect(s.get().spec).toEqual({ ...spec, agreed: ['line 2'] })
+    s.keepNow()
+    vi.stubGlobal('location', new URL(`http://localhost/?example=${id}`))
+    expect(open().get().spec).toEqual({ ...spec, agreed: ['line 2'] })
+    robots.set(id, { ...robots.get(id)!, spec: { sources: 'gone' } as never })
+    expect(KeptRobot.parse(robots.get(id))).toMatchObject({ id, spec: undefined })
+  })
+  it('takes back an answer and what it changed in one step, and starts over without any', async () => {
+    const s = new Session()
+    const uno = addPart(emptyRobot('From a spec'), LIBRARY, part('uno-r3'), null).robot
+    const spec = { sources: [], answers: {}, agreed: [] }
+    await s.openProject({ robot: uno, parts: [], task: null, sketch: null }, spec)
+    expect(s.changed).toBe(false)
+    const answered = { ...spec, answers: { 'part uno': 'uno-r3' } }
+    const renamed = renamePart(uno, 'uno-r3', 'Brain')
+    s.setSpec(answered, { robot: renamed, task: TASKS[1]! })
+    expect(s.get()).toMatchObject({ spec: answered, robot: renamed, task: TASKS[1] })
+    s.undo()
+    expect(s.get()).toMatchObject({ spec, robot: uno, task: TASKS[0], canUndo: false })
+    s.redo()
+    expect(s.get().spec).toEqual(answered)
+    s.startOver()
+    expect(s.get()).toMatchObject({ spec, robot: uno })
+  })
+  it('runs the new program if someone pressed Run while it was compiling', async () => {
+    let answer = (_: Response) => {}
+    vi.stubGlobal('fetch', () => new Promise<Response>((yes) => (answer = yes)))
+    const done = () => new Response(JSON.stringify({ ok: true, hex: blink, flashBytes: 10, ramBytes: 1 }), { headers: { 'content-type': 'application/json' } })
+    const { robot, task } = EXAMPLES[0]!
+    for (const pressed of [false, true]) {
+      const s = new Session()
+      const opening = s.openProject({ robot, task, parts: [], sketch: '// theirs' })
+      const { run } = FakeWorker.last.load
+      FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+      if (pressed) {
+        s.toggle()
+        FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 0.1, playing: true, speed: 1, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: { outcome: 'running', time: 0.1, reason: '', goals: [] } } })
+      }
+      answer(done())
+      await opening
+      expect(FakeWorker.last.load.play, `pressed: ${pressed}`).toBe(pressed)
+    }
   })
   it('forgets a robot nothing was put on, once something else is opened', () => {
     const { open, robots } = storage()

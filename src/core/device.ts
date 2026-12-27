@@ -47,6 +47,13 @@ export interface DeviceContext {
   volts(pin: string, reference: string): number
   /** Drives a digital wire. Pins float until the first `set`. */
   output(pin: string): SignalOut
+  /**
+   * Drives a wire that carries real current, through a transistor to each of two of its own pins. Not every wire a signal
+   * goes to is digital: an analog pin of a board can read a sensor's pulse as well.
+   */
+  drive(pin: string, high: string, low: string, ohms: number): SignalOut
+  /** For a part that puts its own transistors on a pin: tells it how the pin is driven, so two parts that fight over a wire are reported. */
+  driving(pin: string): (state: PinDrive) => void
   /** Watches a digital wire. `threshold` is the voltage that counts as high. */
   input(pin: string, threshold: () => number, onChange: (high: boolean) => void): { readonly high: boolean }
   /** True if anything else is wired to this pin. */

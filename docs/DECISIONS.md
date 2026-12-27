@@ -2,6 +2,16 @@
 
 Newest first. Each says what we chose, why, and what would change our mind.
 
+## December 26, 2026
+
+- **A build spec can be text, a spreadsheet, a Word document or a CAD assembly.** Warren was asked which, and said "it should be able to
+  take all of these". Whatever the file, it's read into the same rows and settled by the same code.
+- **Plain code reads lists, tables and CAD files, and Claude Code reads prose.** That adds no bill, and what Claude Code writes goes through
+  the same reader and the same questions as anything else.
+- **Nothing is guessed in silence.** A line is only ticked if all of it was used, and one the robot can't match stays marked as different after
+  it's accepted. That asks a little more of people, and it's what makes the copy worth trusting. A newcomer's robot once had its motors at the
+  wrong end under "The robot matches every line of your spec".
+
 ## December 25, 2026
 
 - **RoboRig is for testing your own designs.** Warren's idea: it reads your build spec, or you make an exact copy by hand. So the Builder

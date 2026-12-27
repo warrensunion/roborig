@@ -111,13 +111,13 @@ describe('4 x AA pack', () => {
 
 describe('HC-SR04', () => {
   const facing = (x: number) => TaskFile.parse({ ...emptyRoom, objects: [{ id: 'wall', shape: { type: 'box', size: [0.1, 2, 2] }, pos: [x + 0.05, 0, 1] }] })
-  const ranger = (task: TaskFile) => rig({
+  const ranger = (task: TaskFile, more: [string, string][] = []) => rig({
     parts: { sensor: 'hc-sr04', uno: 'uno-r3', logic: 'logic' }, extra: [{ ...supplyOf(9), id: 'logic' }], task, firmware: 'echo-timer',
     mounts: [['sensor.back', 'bench.edge'], ['uno.base', 'bench.top'], ['logic.base', 'bench.top']],
-    wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.5V', 'sensor.VCC'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.TRIG'], ['uno.D11', 'sensor.ECHO']],
+    wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.5V', 'sensor.VCC'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.TRIG'], ['uno.D11', 'sensor.ECHO'], ...more],
   })
-  const pulses = async (task: TaskFile) => {
-    const sim = await ranger(task)
+  const pulses = async (task: TaskFile, more?: [string, string][]) => {
+    const sim = await ranger(task, more)
     sim.run(1.6)
     const out = sim.takeSerial().trim().split(/\s+/).map(Number)
     sim.dispose()
@@ -134,6 +134,64 @@ describe('HC-SR04', () => {
     const spread = Math.sqrt(seen.reduce((a, b) => a + (b - mean) ** 2, 0) / seen.length)
     expect(spread).toBeGreaterThan(4)
     expect(spread).toBeLessThan(25)
+  })
+
+  it('reads the same on pins that can also measure volts, as many people wire it', async () => {
+    const mean = (seen: number[]) => seen.reduce((a, b) => a + b, 0) / seen.length
+    const task = facing(0.2 + 0.0008 + 0.0128 + 1)
+    const [plain, analog] = [await pulses(task), await pulses(task, [['uno.A0', 'sensor.TRIG'], ['uno.A1', 'sensor.ECHO']])]
+    expect(analog.length).toBe(plain.length)
+    within(mean(analog), mean(plain), 0.5)
+  })
+
+  it('says so when TRIG and ECHO are swapped, on either kind of pin', async () => {
+    const swapped = async (more: [string, string][]) => {
+      const sim = await rig({
+        parts: { sensor: 'hc-sr04', uno: 'uno-r3', logic: 'logic' }, extra: [{ ...supplyOf(9), id: 'logic' }], task: facing(1.2136), firmware: 'echo-timer',
+        mounts: [['sensor.back', 'bench.edge'], ['uno.base', 'bench.top'], ['logic.base', 'bench.top']],
+        wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.5V', 'sensor.VCC'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.ECHO'], ['uno.D11', 'sensor.TRIG'], ...more],
+      })
+      sim.run(0.5)
+      const faults = sim.events.filter((e) => e.severity === 'fault').map((e) => e.message)
+      sim.dispose()
+      return [...new Set(faults)]
+    }
+    expect(await swapped([])).toEqual(['Short circuit: sensor.ECHO and uno.D12 are driving one wire high and low at once'])
+    expect(await swapped([['uno.A0', 'sensor.ECHO'], ['uno.A1', 'sensor.TRIG']])).toEqual(['Short circuit: sensor.ECHO and uno.D12 are driving one wire high and low at once'])
+  })
+
+  it('says nothing about two pins on one wire that switch at the same moment', async () => {
+    const together = async (wire: [string, string][]) => {
+      const sim = await rig({
+        parts: { uno: 'uno-r3', logic: 'logic', driver: 'tb6612fng' }, extra: [{ ...supplyOf(9), id: 'logic' }], firmware: 'two-at-once',
+        mounts: [['uno.base', 'bench.top'], ['logic.base', 'bench.top'], ['driver.base', 'bench.top']],
+        wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.GND2', 'driver.GND'], ...wire],
+      })
+      sim.run(0.2)
+      const faults = sim.events.filter((e) => e.severity === 'fault').map((e) => e.message)
+      sim.dispose()
+      return faults
+    }
+    expect(await together([['uno.D5', 'uno.A0'], ['uno.D6', 'uno.A0']])).toEqual([])
+    expect(await together([['uno.D5', 'driver.STBY'], ['uno.D6', 'driver.STBY']])).toEqual([])
+  })
+
+  it('says so when its power dips in the middle of a measurement, which cuts the pulse short', async () => {
+    // A stalled motor on the sensor's own weak supply, switched on by the pulse itself: 1.5 A through 1 ohm.
+    const sim = await rig({
+      parts: { sensor: 'hc-sr04', uno: 'uno-r3', logic: 'logic', weak: 'supply', driver: 'tb6612fng', motor: 'tt-motor', flywheel: 'flywheel' },
+      extra: [{ ...supplyOf(9), id: 'logic' }, supplyOf(5, 1)], task: facing(1.2136), firmware: 'echo-timer',
+      mounts: [['sensor.back', 'bench.edge'], ['uno.base', 'bench.top'], ['logic.base', 'bench.top'], ['weak.base', 'bench.top'], ['driver.base', 'bench.top'], ['motor.top', 'bench.motor'], ['flywheel.hub', 'motor.shaftLeft']],
+      wires: [
+        ['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['weak.+', 'sensor.VCC'], ['weak.-', 'uno.GND2'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.TRIG'], ['uno.D11', 'sensor.ECHO'],
+        ['weak.+', 'driver.VM'], ['uno.GND3', 'driver.GND'], ['uno.5V', 'driver.VCC'], ['uno.5V', 'driver.STBY'], ['uno.5V', 'driver.AIN1'], ['uno.GND3', 'driver.AIN2'], ['sensor.ECHO', 'driver.PWMA'], ['driver.AO1', 'motor.M+'], ['driver.AO2', 'motor.M-'],
+      ],
+    })
+    sim.run(0.5)
+    const [us] = sim.takeSerial().trim().split(/\s+/).map(Number)
+    expect(us).toBeLessThan(1000)
+    expect(sim.events.filter((e) => e.source === 'sensor').map((e) => e.message)).toEqual(['Its power fell below the 4.5 V it needs in the middle of a measurement, so that reading is wrong'])
+    sim.dispose()
   })
 
   it('gives its 38 ms no-echo pulse in an empty room', async () => {

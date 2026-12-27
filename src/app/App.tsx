@@ -19,6 +19,7 @@ const RATES = [0.1, 0.25, 1]
 /** Right and up. */
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
 const TABS = PANELS.map((p) => ({ ...p, Body: lazy(p.load) }))
+const SpecPanel = lazy(() => import('../spec/SpecPanel.tsx'))
 
 const FULL = 'This browser has no room to keep any more of your work. Save your robot to a file.'
 const LOST = 'The robots kept in this browser couldn’t be opened. They’re still there, but nothing you do now is kept, so save your robot to a file.'
@@ -71,15 +72,16 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
   const build = useBuild(session, state)
   const { picked, pick: setPicked, wire } = build
   const [scene, setScene] = useState<StageScene | null>(null)
-  const [tab, setTab] = useState(() => (session.get().example.id.startsWith('my-') ? 'build' : 'firmware'))
+  const [tab, setTab] = useState(() => (session.get().spec ? 'spec' : session.get().example.id.startsWith('my-') ? 'build' : 'firmware'))
   /** A panel loads when first opened, then stays, so its work isn't lost by looking elsewhere. */
-  const [opened, setOpened] = useState<string[]>([])
+  const [opened, setOpened] = useState<string[]>([tab])
   /** Panels that draw over the bench while they're open. */
   const [wide, setWide] = useState<string[]>([])
   const [space, setSpace] = useState<HTMLElement | null>(null)
   const covered = wide.includes(tab)
   const [goTo, setGoTo] = useState<{ line: number; column: number } | null>(null)
-  const building = tab === 'build'
+  /** Whether the robot can be changed by hand. Beside its spec, that's how anything missing is filled in. */
+  const building = tab === 'build' || (tab === 'spec' && !!state.spec)
   const board = boardOf(state.robot, state.library)
   const names = useRef<HTMLElement>(null)
   // On a narrow page the open one's name can be off the end.
@@ -115,7 +117,7 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (building && e.key === '/' && !writing) {
+      if (tab === 'build' && e.key === '/' && !writing) {
         e.preventDefault()
         const find = document.getElementById('find-part') as HTMLInputElement | null
         find?.focus()
@@ -160,7 +162,7 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [session, covered, building, build, picked, wire, setPicked, scene, state.robot])
+  }, [session, covered, tab, building, build, picked, wire, setPicked, scene, state.robot])
 
   return (
     <div className="app">
@@ -184,7 +186,8 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
           </div>
           {(!building || !build.movable) && <Goals state={state} />}
           {building && <div className="build-help"><button type="button" onClick={() => scene?.seeAll()} title="Home">See it all</button></div>}
-          {building && isEmpty(state.robot) && <p className="bench-hint"><span className="by-mouse">Drag a part here to start</span><span className="by-touch">Tap a part below to start</span></p>}
+          {tab === 'build' && isEmpty(state.robot) && <p className="bench-hint"><span className="by-mouse">Drag a part here to start</span><span className="by-touch">Tap a part below to start</span></p>}
+          {tab === 'spec' && state.spec && isEmpty(state.robot) && <p className="bench-hint">Your robot goes here once your spec has something to build on</p>}
           {picked && !building && <PartCard robot={state.robot} library={state.library} instance={picked} onSwap={(part) => session.swap(picked, part)} onClose={() => setPicked(null)} />}
           {state.asking ? <Asking session={session} state={state} onLook={(pin) => {
             session.dontRun()
@@ -199,9 +202,10 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
       </main>
       <div className="right">
         <nav className="tabs" aria-label="Panels">
-          {[{ id: 'build', title: 'Build' }, { id: 'firmware', title: 'Firmware' }, ...TABS].map((t) => <button key={t.id} type="button" aria-pressed={t.id === tab} onClick={() => show(t.id)}>{t.title}</button>)}
+          {[{ id: 'build', title: 'Build' }, { id: 'spec', title: 'Spec' }, { id: 'firmware', title: 'Firmware' }, ...TABS].map((t) => <button key={t.id} type="button" aria-pressed={t.id === tab} onClick={() => show(t.id)}>{t.title}</button>)}
         </nav>
-        {building && <BuildPanel session={session} state={state} build={build} scene={scene} unkept={unkept} onSketch={() => show('firmware')} />}
+        {tab === 'build' && <BuildPanel session={session} state={state} build={build} scene={scene} unkept={unkept} onSketch={() => show('firmware')} onSpec={() => show('spec')} />}
+        {opened.includes('spec') && <Boundary><Suspense fallback={<p className="panel panel-empty">Loading…</p>}><SpecPanel session={session} state={state} build={build} scene={scene} open={tab === 'spec'} onSketch={() => show('firmware')} /></Suspense></Boundary>}
         {TABS.map(({ id, title, Body }) => opened.includes(id) && (
           <section key={id} className="panel" aria-label={title} hidden={id !== tab}>
             <Boundary onBroken={() => wants[id]!(false)}><Suspense fallback={<p className="panel-empty">Loading…</p>}><Body bench={session} open={id === tab} space={id === tab ? space : null} onSpace={wants[id]!} /></Suspense></Boundary>

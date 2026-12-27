@@ -1,3 +1,4 @@
+import type { Spec } from '../spec/spec.ts'
 import { ExampleFile, RobotFile, TaskFile } from '../core/format.ts'
 
 export interface Example {
@@ -10,6 +11,8 @@ export interface Example {
   sketch: string
   /** The sketch already compiled, so the example runs without the Arduino toolchain. */
   hex: string
+  /** The build spec it was made from, for a robot of the person's own. */
+  spec?: Spec | undefined
 }
 
 const json = import.meta.glob<unknown>(['../../examples/*/*.json', '../../tasks/*.json'], { eager: true, import: 'default' })
