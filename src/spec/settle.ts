@@ -12,7 +12,7 @@ import type { Draft, Row } from './draft.ts'
 import { isNameOf, matchPart, matchPin } from './match.ts'
 import { SIDES } from './names.ts'
 import { isBase, JOINING, levelOf, offsetOn, onto, placeAlong, readWhere, sideOf, wordsFor, type Where } from './where.ts'
-import { capital, find, listOf, single, spell, the, tokens, without } from './words.ts'
+import { capital, find, listOf, phraseOf, single, spell, the, tokens, without } from './words.ts'
 
 export interface Choice { value: string; label: string; /** What it's listed under, when there are many. */ group?: string }
 export interface Question { key: string; ask: string; choices: Choice[] }
@@ -433,7 +433,7 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   // The outside of a motor is the only place a wheel turns freely.
   if (!only && !outside) {
     if (notes[0] === NEAREST) notes.shift()
-    notes.unshift(`The spec doesn’t say which side, so it’s on the ${portName(portOf(spot.to))}.`)
+    notes.unshift(`The spec doesn’t say which side, so it’s at “${portName(portOf(spot.to))}”.`)
   }
   return { state: notes.length ? 'check' : 'ok', exact: sure && !!only, spot, note: notes.join(' ') || null, unlike, question: !only && notes.length ? question : null }
 }
@@ -502,8 +502,9 @@ function settleIn(robot: RobotFile, library: PartLibrary, part: PartFile, seat: 
     if (got.reduce((sum, v, i) => sum + v * where.facing!.way[i]!, 0) < 0.9) not(`It can’t face ${where.facing.word} there.`)
   }
   const odd = left.filter((w) => !(levelOf(w) && Math.abs(up) > 0.5) && !unknown.includes(w))
-  if (odd.length && want.some(Boolean) && byWords(odd)) not(`Nothing was done with “${odd.join(' ')}”, so that distance is from the middle.`)
-  else if (odd.length || where.by.length) not(`Nothing was done with ${listOf([...(odd.length ? [`“${odd.join(' ')}”`] : []), ...where.by.map((b) => `“${b.says}”`)])}.`)
+  if (odd.length && want.some(Boolean) && byWords(odd)) not(`Nothing was done with “${phraseOf(where.text, odd)}”, so that distance is from the middle.`)
+  // Whether it's so, only a person can see.
+  else if (odd.length || where.by.length) notes.push(`Nothing was done with ${listOf([...(odd.length ? [`“${phraseOf(where.text, odd)}”`] : []), ...where.by.map((b) => `“${b.says}”`)])}.`)
   return { spot, notes, unlike, exact }
 }
 

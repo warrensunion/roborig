@@ -17,6 +17,8 @@ const NEXT_TO = '(?:just\\s+)?(?:behind|in front of|ahead of|next to|beside|alon
 const MIDDLE = '(?:\\s+(?:of|from|off))?(?:\\s+(?:the\\s+)?(?:middle|centre|center))?'
 
 export interface Where {
+  /** All of it, as written. */
+  text: string
   /** Metres, in the robot's own directions. */
   moves: Vec3[]
   /** Metres along the place itself, as the Build tab shows them. */
@@ -40,7 +42,7 @@ export function readWhere(says: string): Where {
   let rest = ` ${spell(says).toLowerCase().normalize('NFKC').replace(/[−–]/g, '-').replace(/°/g, ' degrees ')} `
     .replace(/(?<![\d.])(?:(\d+)[\s-]+)?(\d+)[/⁄](\d+)(?=\s*(?:in|inch|inches|")(?![a-z]))/g, (_, whole: string | undefined, a: string, b: string) => `${+(Number(whole ?? 0) + Number(a) / Number(b)).toFixed(4)}`)
     .replace(/(\d),(\d{1,2})(?=\s*(?:mm|cm|in|m)\b)/g, '$1.$2')
-  const out: Where = { moves: [], along: null, across: null, middle: false, turn: null, facing: null, by: [], guess: null, words: [] }
+  const out: Where = { text: says, moves: [], along: null, across: null, middle: false, turn: null, facing: null, by: [], guess: null, words: [] }
   const guess = (what: string) => (out.guess = out.guess ? `${out.guess} ${what}` : what)
   let outside = false
   const take = (pattern: string, use: (m: RegExpExecArray) => void) => {

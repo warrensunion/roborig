@@ -48,6 +48,20 @@ export const the = (ref: string) => (/^(my|the|our)\b/i.test(ref) ? ref : `the $
 export const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1)
 export const listOf = (items: readonly string[], most = 4) => new Intl.ListFormat('en').format(items.length > most ? [...items.slice(0, most - 1), `${items.length - most + 1} more`] : items)
 
+/** The bits of some text these words came from, as they were written: "Supports rear end", not "support end". */
+export function phraseOf(text: string, words: readonly string[]): string {
+  const raw = text.match(/[\p{L}\p{N}](?:[.:'’+-]*[\p{L}\p{N}])*/gu) ?? []
+  const runs: [number, number][] = []
+  raw.forEach((w, i) => {
+    if (!single(tokens(w)).some((t) => words.includes(t))) return
+    const last = runs.at(-1)
+    // A word or two between them reads better than a gap.
+    if (last && i - last[1] <= 3) last[1] = i
+    else runs.push([i, i])
+  })
+  return runs.map(([from, to]) => raw.slice(from, to + 1).join(' ')).join(' … ') || words.join(' ')
+}
+
 /** "red", or "red wire". */
 export const colorOf = (says: string): string | null => {
   const word = says.trim().toLowerCase().replace(/\s+wire$/, '')

@@ -37,6 +37,8 @@ const columnOf = (cell: string): Column | null => {
 
 /** What a shop or a budget wants to know. None of it says anything about the robot. */
 const SHOP = /^(unit |total |sub ?)*(price|cost|total|amount|link|url|web ?(site|page)|supplier|vendor|store|shop|seller|source|bought|order(ed)?|datasheet|manufacturer|mfr|maker|brand|currency|usd|cad|eur|gbp|line|row|#|№|no\.?|item (no|number|#))\b/i
+/** What a wire is called, or what it's for. What it joins is in the other columns. */
+const LABEL = /^(net|signal|type|kind|class|label|name|wire|function|purpose|use|gauge|awg|length)( ?(name|type|no\.?|number|#|\(.*\)))?$/i
 /** From an edge, it isn't from the middle, which is where everything here is measured from. */
 const FROM_EDGE = /\b(edge|end|corner|from (the )?(front|back|left|right|top|bottom))\b/i
 const BACK = /^(back|behind|rear|aft)/i
@@ -110,8 +112,8 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
   let columns: Columns | null = null
   let titles: readonly string[] = []
   /** What's in the columns that nothing was read from. */
-  const asideIn = (cells: readonly string[], used: readonly (number | undefined)[]) => cells
-    .flatMap((c, n) => (c.trim() && !/^\W*(n\/?a|none|nil|no)?\W*$/i.test(c) && !used.includes(n) && !SHOP.test(titles[n]?.trim() ?? '') ? [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()] : [])).join(', ') || null
+  const asideIn = (cells: readonly string[], used: readonly (number | undefined)[], idle?: RegExp) => cells
+    .flatMap((c, n) => (c.trim() && !/^\W*(n\/?a|none|nil|no)?\W*$/i.test(c) && !used.includes(n) && !SHOP.test(titles[n]?.trim() ?? '') && !idle?.test(titles[n]?.trim() ?? '') ? [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()] : [])).join(', ') || null
   for (const [i, cells] of table.entries()) {
     const text = cells.map((c) => c.trim()).filter(Boolean).join(' | ')
     if (!text) continue
@@ -148,7 +150,7 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     if (ends) {
       const [from, to] = ends
       const used = [...(['from', 'fromPin', 'to', 'toPin', 'color'] as const).map((c) => use?.get(c)), ...(columns?.pinsOf ?? []).map((p) => p.column), ...(cell('from') || cell('fromPin') ? [] : [use?.get('ref') ?? use?.get('part'), use?.get('pin')])]
-      if (from || to) out.push({ kind: 'wire', ...base, from, to, color: Object.hasOwn(COLORS, cell('color').toLowerCase()) ? COLORS[cell('color').toLowerCase()]! : null, under, aside: asideIn(cells, used) })
+      if (from || to) out.push({ kind: 'wire', ...base, from, to, color: Object.hasOwn(COLORS, cell('color').toLowerCase()) ? COLORS[cell('color').toLowerCase()]! : null, under, aside: asideIn(cells, used, LABEL) })
       else out.push({ kind: 'lost', ...base, why: null })
       continue
     }

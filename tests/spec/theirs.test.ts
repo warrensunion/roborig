@@ -83,12 +83,21 @@ describe('by someone who hadn’t', () => {
     const plan = read(['bom.csv', 'wiring.csv'])
     expect(asked(plan)).toEqual([])
     expect(shape(plan.robot)).toEqual(want)
+    // Names for the wires and what they're for don't need checking, but anything said about how a part sits does.
+    const look = plan.findings.filter((f) => f.state !== 'ok')
+    expect(look.filter((f) => f.kind === 'wire')).toEqual([])
+    expect(look.filter((f) => f.kind === 'place').map((f) => [f.note, f.unlike])).toEqual([
+      ['Nothing was done with “Supports rear end”.', false],
+      ['Nothing was done with “so motor pins face the motors”.', false],
+      ['Nothing was done with “top”.', false],
+    ])
   })
   it('comes in from a README, once the lines written as sentences are answered', () => {
     const plan = read(['readme.md'])
     // "Bolt one TT motor to the left bracket and one to the right bracket" is for a person or a model to read.
     expect(asked(plan)).toEqual(['2 | Yellow TT gearmotor, 1:48 | from the same kit', '2 | Motor bracket (left and right) | on the plate'])
     expect(plan.task?.id).toBe('stop-before-wall')
+    expect(plan.findings.find((f) => f.text.startsWith('- Ball caster'))!.note).toBe('Nothing was done with “holds up the back end”.')
     const { robot } = settled(['readme.md'], [
       ['part 2 Motor bracket', 'Leave it out'], ['place TT gear motor 1', 'motor left'],
     ])
