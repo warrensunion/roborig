@@ -4,7 +4,7 @@ import { posesOf } from '../../src/cad/import/mount.ts'
 import { loadKernel, type OcctKernel, type ShapeHandle } from '../../src/cad/kernel.ts'
 import { makePart } from '../../src/cad/make-part.ts'
 import { withFaces } from '../../src/app/build/seats.ts'
-import type { PartFile, RobotFile, Vec3 } from '../../src/core/format.ts'
+import { PartFile, type RobotFile, type Vec3 } from '../../src/core/format.ts'
 import { compose, rotate, type Pose } from '../../src/core/math.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { readCsv, draftFrom } from '../../src/spec/sheet.ts'
@@ -105,6 +105,13 @@ describe('a robot on a frame of the person’s own', () => {
 
     const { plan } = planFor([source], new Map([...LIBRARY, [own.id, own]]), [], { 'part Frame': 'my-frame' })
     expect(plan.findings.filter((f) => f.state === 'ask' || f.state === 'waits').map((f) => [f.text, f.note])).toEqual([])
+    expect(plan.findings.find((f) => f.kind === 'part' && f.text.startsWith('Frame'))).toMatchObject({ state: 'ok' })
+    // Opened again later, its name alone is one of theirs. The frame may have changed since, a little or a lot.
+    const later = (part: PartFile) => planFor([source], new Map([...LIBRARY, [part.id, part]]), [], {}).plan.findings.find((f) => f.kind === 'part' && f.text.startsWith('Frame'))!
+    expect(later(own)).toMatchObject({ state: 'check', note: expect.stringContaining('This is the Frame you made before') })
+    expect(later(own).question!.choices.map((c) => c.value)).toContain('make:pla')
+    const shorter = withFaces(PartFile.parse({ ...own, ports: [], bodies: [{ ...own.bodies[0], shapes: [{ type: 'box', size: [0.178, 0.11, 0.003] }] }] }))
+    expect(later(shorter)).toMatchObject({ state: 'check', note: expect.stringMatching(/^It’s 180 × 110 × 3 mm in the CAD file, and the Frame you made before is 178 × 110 × 3 mm/) })
     expect(Object.keys(plan.robot.parts)).toHaveLength(10)
     // Everything is where the drawing has it, or the plan says how far out it is.
     const poses = posesOf(plan.robot, new Map([...LIBRARY, [own.id, own]]))

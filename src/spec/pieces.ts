@@ -271,8 +271,12 @@ export function draftOfPieces(name: string, pieces: readonly Piece[], library: P
     const part = answered(i) === null ? partFor(i) : null
     if (!part) return null
     const [theirs, ours] = [i.piece.min.map((v, n) => i.piece.max[n]! - v), boxFor(part).size].map((s) => [...s].sort((a, b) => b - a)) as [number[], number[]]
-    const differs = theirs.some((v, n) => Math.abs(v - ours[n]!) > Math.max(0.003, 0.15 * Math.max(v, ours[n]!)))
-    return differs ? `It’s ${theirs.map(mm).join(' × ')} mm in the CAD file, and ours is ${ours.map(mm).join(' × ')} mm.` : null
+    const own = part.category === 'custom'
+    // A model of a bought part is often a rough one. Their own part should be the very same.
+    const differs = theirs.some((v, n) => Math.abs(v - ours[n]!) > (own ? 0.0005 : Math.max(0.003, 0.15 * Math.max(v, ours[n]!))))
+    const sizes = (name: string) => `It’s ${theirs.map(mm).join(' × ')} mm in the CAD file, and ${name} is ${ours.map(mm).join(' × ')} mm.`
+    if (own) return differs ? sizes(`the ${part.name} you made before`) : `This is the ${part.name} you made before. If it has changed in the CAD file since, use its own shape again.`
+    return differs ? sizes('ours') : null
   }
   const { nameFor, named } = renamed(items, partFor, listed, fit?.stand ?? null)
   const rows: NewRow[] = items.filter((i) => !named.has(i)).map((i) => ({ kind: 'part', at: 'the CAD file', text: `${i.piece.name}  ${sizeOf(i.piece)} mm`, ref: i.ref, says: i.says, count: null, piece: i.piece.id, doubt: wrongSize(i) }))
