@@ -16,6 +16,9 @@ To make your own part, open **Pick up the can**, then **Shapes**, then **Notched
 **To copy your own robot**, press **New robot**. Drag parts on from **Build**, click a pin and then another to join them, pick what to test it on, write the
 sketch in **Firmware** and press Upload. It's kept in this browser, and **Save to a file** gives you a copy.
 
+**If you've written your robot down**, open **Spec** and drop the file in: text, a spreadsheet, a Word document or a CAD assembly (STEP), and its
+`.ino` with it. Each line shows what it became, and asks when the spec doesn't say enough. `tests/spec/theirs/tables.md` is one to try.
+
 Edit the code and press Upload to compile it and put it on the chip. That needs the Arduino compiler, once: `npm run setup:arduino`. The examples run without it, from the `.hex` files beside them.
 
 Without the browser: `node scripts/run.ts examples/wall-stopper --serial`. Tests: `npm test`.
@@ -32,6 +35,9 @@ Without the browser: `node scripts/run.ts examples/wall-stopper --serial`. Tests
 - Your own robot, by hand: a copy of the wall stopper built from an empty bench, once with the mouse and once with only the keyboard, stops before the wall
   like the original. Parts snap to places that fit, every change can be undone, and the wiring is checked for the common mistakes before it runs. Details in
   [its results](swarm/results/05-builder.md).
+- Your own robot, from a build spec: the wall stopper, written down by an agent that hadn't seen ours, comes in with the same parts, places and wires,
+  and stops before the wall like the original. Guesses, missing wires and unknown parts are pointed out. Details in
+  [its results](swarm/results/11-build-specs.md).
 - Your own objects: add boxes, balls, cylinders, ramps or any part you made to the world, drag them about, and swap one for the thing the
   robot is meant to pick up.
 - Brown-out: motor load sags the battery, the 5 V rail falls below 2.7 V, and the chip resets and restarts.
@@ -55,7 +61,8 @@ On a quiet computer the Node figure should land near the last column. That's an 
 
 ## Not done yet
 
-- **It can't read a build spec yet.** You can copy a robot by hand. Reading one in is [job 11](swarm/11-build-specs.md), and needs an example of yours.
+- **No spec of Warren's own has been tried.** The ones it reads so far were written by us or by agents, and real ones will have surprises. Prose and
+  PDFs go through Claude Code, which hasn't been tried on a real PDF.
 - You can only build from the parts here, plus shapes you draw or import. Goals of your own aren't there either: pick one of the three tasks, or the
   open floor.
 - The rest of the work is written up as jobs in [swarm/](swarm/README.md), done one after another rather than all at once. [QUEUE.md](swarm/QUEUE.md) says which are done.
@@ -79,5 +86,5 @@ On a quiet computer the Node figure should land near the last column. That's an 
 ## Open questions for Warren
 
 - The brief says nobody combines these ideas. FloMotion already runs compiled Arduino code on emulated chips with robots in MuJoCo. The research did not find another tool where motor load browns out the chip. Is that the headline?
-- What does one of your build specs look like? Job 11 should be built around a real one.
+- Can we have one of your build specs? It's the one check of job 11 that's left.
 - May the chat panel use your own Claude login? Until you say so it only plays recordings.

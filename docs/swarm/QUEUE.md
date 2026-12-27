@@ -18,7 +18,7 @@ Then 05 and 11, the two ways Warren wants to get a robot in, then the rest.
 | 07 Sensors and power | Ready |
 | 08 Shape editor | Done. [Results](results/08-shape-editor.md) |
 | 09 Chat panel | Ready |
-| 11 Build specs | Next. Needs Warren to show what a spec looks like |
+| 11 Build specs | Done, but for trying one of Warren's own. [Results](results/11-build-specs.md) |
 | 10 Red team | After the others land |
 
 ## When a job finishes

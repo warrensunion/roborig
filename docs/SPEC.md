@@ -114,7 +114,8 @@ A part with a `model` gets one `Device` (`src/core/device.ts`), made by the func
 joins two bodies. If a job seems to need that, the answer is a missing motor model, not a new method.
 
 **Wires.** A wire that touches only `logic` pins is digital and costs nothing. One `power` or `analog` pin on it makes it a real
-circuit node. Two outputs fighting over a wire is reported as a short. A signal between parts that share no ground does nothing,
+circuit node. Two outputs fighting over a wire is reported as a short, on either kind. A part with its own transistors on a pin calls
+`driving` to say how it holds that pin, since the circuit only knows the volts. A signal between parts that share no ground does nothing,
 and says so.
 
 **Probes** are the values people can graph and the AI can read. Give each a plain label, a unit and a sensible range.
@@ -165,6 +166,35 @@ new `robot.json`, and the simulation starts again from that.
 - **The check before Run** is `check` in `src/circuits/check.ts`, which the AI tools use as well. A fault asks first. A warning is only shown.
   It compares each supply with the pin's `maxVolts` from the part's file: a little over is a warning, more than a tenth over is a fault.
 
+## Reading a build spec
+
+`src/spec/` turns a person's own files into a robot, in two steps, and shows every line beside what it became.
+
+- **Read it.** Each kind of file has a reader: `layout.ts` for text and Word (`doc.ts` unpacks it), `sheet.ts` for CSV and Excel, and `step.ts` with
+  `pieces.ts` for a CAD assembly. They all give a `Draft`: one row for each line, as it was written, with where it was. No reader knows
+  what a part is worth or what a line should mean.
+- **Settle it.** `settle.ts` matches rows to parts, places and pins, and is a pure function of the draft, the parts and the person's answers.
+  Each line ends up `ok`, `check` (used with a guess, or not used, and it says which), `ask`, `waits` for another answer, or `out` because the
+  person left it out. **A line is only `ok` if all of it was used.** What wasn't goes in the note, a spreadsheet column nobody reads included,
+  unless it's about buying the part or only names a wire. Words that change what a line means, such as "no", "both" or "yet", always count.
+  A smaller title says something about every line under it, up to the gap after its list if it isn't a heading. One that can't be used is
+  pointed out like any other line. `unlike` marks a line the robot can't be as written, such as a place past the edge, or
+  a part the person picked instead of the one named. It keeps its own mark once they accept it, and `verdict` in `say.ts` counts it.
+- **What parts go by** is in `names.ts`: names that can only be that part, names that fit others too, and words that say nothing against it.
+  A number that isn't in one of those is asked about, however close it is.
+- **Answers** are kept by what they're about. A new one makes a new plan, and `compare.ts` carries only the difference to the robot on the
+  bench, so work done by hand stays, and keeps its place if an answer wants the same one. `take.ts` does this from the bench as it is after any
+  wait, never as it was before. An answer and what it changes are one step of Undo.
+- **A corrected file** takes the place of the one with its name, if they have the same kind of thing in them. An answer is kept only while the
+  spec still says what it was an answer to (`said` in the plan), whatever line that's on now. A part is the same one if it's in the same place,
+  whatever it's called, so what a person put on it stays. When something of theirs does have to go, `take` returns a message that says what.
+- **Kept** with the robot in this browser, not in a `roborig.project/1` file.
+- **A spec is untrusted.** Zip files and their text are read up to a limit, parts are counted before they're fitted, XML is only picked through
+  for text, and CAD files open in a worker that can be stopped. A test is matched to one of ours by its words, so a spec can't set or change a goal. A sketch goes in the editor and runs only on
+  the emulated chip.
+- **Prose** goes to Claude Code. `src/spec/mcp/server.ts` has two tools, `spec_guide` and `check_spec`. Both only read, and neither opens a
+  file. It's apart from the nine tools of the AI, which may not say how to change a robot.
+
 ## CAD
 
 - `loadKernel`, `massOf` and `meshOf` in `src/cad/kernel.ts` wrap the kernel. It loads only when someone needs it.
@@ -193,8 +223,8 @@ through `ChatModel`, and tests use `RecordedModel`, which costs nothing.
 - No tool may change a part, robot, task or goal, or say how to.
 - Results put events first, say which values the robot could sense itself, and stay short.
 - Firmware runs only on the emulated chip. Sketches are compiled, never run on this computer.
-- **MCP.** `.mcp.json` starts `src/ai/mcp/server.ts`, which offers the nine tools and logs to stderr only. Each session is kept in
-  `runs/sessions/`, which git ignores.
+- **MCP.** `.mcp.json` starts two servers. One is for [build specs](#reading-a-build-spec). The other is `src/ai/mcp/server.ts`, which
+  offers the nine tools and logs to stderr only. Each session is kept in `runs/sessions/`, which git ignores.
 - **The seal** (`src/ai/lab/seal.ts`). Every result names the commit and the hashes of the task, robot, parts, goals and simulator.
   If any of those files differs from the last commit, nothing is scored, and the message names the file.
 - **Layouts.** The AI can run seeds 0 to 999. Scores use 1001 and up.
