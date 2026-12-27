@@ -144,6 +144,24 @@ describe('HC-SR04', () => {
     within(mean(analog), mean(plain), 0.5)
   })
 
+  it('says so when its power dips in the middle of a measurement, which cuts the pulse short', async () => {
+    // A stalled motor on the sensor's own weak supply, switched on by the pulse itself: 1.5 A through 1 ohm.
+    const sim = await rig({
+      parts: { sensor: 'hc-sr04', uno: 'uno-r3', logic: 'logic', weak: 'supply', driver: 'tb6612fng', motor: 'tt-motor', flywheel: 'flywheel' },
+      extra: [{ ...supplyOf(9), id: 'logic' }, supplyOf(5, 1)], task: facing(1.2136), firmware: 'echo-timer',
+      mounts: [['sensor.back', 'bench.edge'], ['uno.base', 'bench.top'], ['logic.base', 'bench.top'], ['weak.base', 'bench.top'], ['driver.base', 'bench.top'], ['motor.top', 'bench.motor'], ['flywheel.hub', 'motor.shaftLeft']],
+      wires: [
+        ['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['weak.+', 'sensor.VCC'], ['weak.-', 'uno.GND2'], ['uno.GND2', 'sensor.GND'], ['uno.D12', 'sensor.TRIG'], ['uno.D11', 'sensor.ECHO'],
+        ['weak.+', 'driver.VM'], ['uno.GND3', 'driver.GND'], ['uno.5V', 'driver.VCC'], ['uno.5V', 'driver.STBY'], ['uno.5V', 'driver.AIN1'], ['uno.GND3', 'driver.AIN2'], ['sensor.ECHO', 'driver.PWMA'], ['driver.AO1', 'motor.M+'], ['driver.AO2', 'motor.M-'],
+      ],
+    })
+    sim.run(0.5)
+    const [us] = sim.takeSerial().trim().split(/\s+/).map(Number)
+    expect(us).toBeLessThan(1000)
+    expect(sim.events.filter((e) => e.source === 'sensor').map((e) => e.message)).toEqual(['Its power fell below the 4.5 V it needs in the middle of a measurement, so that reading is wrong'])
+    sim.dispose()
+  })
+
   it('gives its 38 ms no-echo pulse in an empty room', async () => {
     for (const us of (await pulses(emptyRoom)).slice(0, 5)) within(us, 38_000, 0.5)
   })
