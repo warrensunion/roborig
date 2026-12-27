@@ -22,21 +22,42 @@ const CHANGES = /(?<![a-z])(?:not|no(?!\.?\s*\d)|don['’]?t|never|yet|later|opt
 /** Whether some of this changes what the line it's with means, so it can't go by without a word. */
 export const changesIt = (text: string): boolean => CHANGES.test(text)
 
+/** A question mark that asks something, and isn't in a link. */
+export const UNSURE = /\?\s*(?:$|[),;|])|(?:^|[\s(])\?/
+/** What people call parts besides which one it is. */
+const KINDS = new Set('motor wheel sensor driver battery board caster chassis frame pack servo main left right front back rear middle center centre upper lower top bottom drive the and'.split(' '))
+/** What's written with a name and isn't part of it, such as "removed" in "CA (removed)", or null. */
+export function beyondName(ref: string, says: string): string | null {
+  const rest = /^(?:[A-Z]{1,3}\d{1,3}|[A-Z]{1,2})\s+(.+)$/.exec(ref)?.[1] ?? /(?:\s*[(:–—]|\s-\s)(.+)$/.exec(ref)?.[1] ?? (changesIt(ref) ? ref : '')
+  const known = tokens(says)
+  // "TT motor 1" is only which one it is.
+  const left = single(tokens(rest.replace(/\s*#?\d+$/, ''))).filter((t) => (t.length > 1 || /\d/.test(t)) && !KINDS.has(t) && !known.includes(t) && !/^(?!x)[a-z]{1,3}\d{1,3}$/.test(t))
+  return left.length || changesIt(rest) ? rest.replace(/^[\s(:–—-]+|[\s)]+$/g, '') : null
+}
+
 /** What's crossed out, without the marks. */
 export const uncrossedMarks = (text: string): string => text.replaceAll('~~', '')
 
 const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 export const NUMBER_WORDS: Readonly<Record<string, number>> = { ...Object.fromEntries(NUMBERS.map((w, i) => [w, i + 1])), pair: 2, both: 2 }
+/** Things there can be two of in one. */
+const HOLDS_MORE = /^(pairs|sets|packs|packets|kits|bags|boxes|rolls|strips|dozens)$/
+/** Whether a remark in brackets after a count leaves it as it is, such as "2 (L+R)" or "2 (one each side)". */
+const onlyRemarks = (n: number, said: string): boolean => !/\d/.test(said) && !changesIt(said) && (!/\b(each|per|every|both)\b/.test(said) || (n === 2 && /\b(one|both)\b/.test(said)))
 /**
- * How many "x2", "2 motors" or "a pair" is, or null if it isn't a whole number. It's `clear` if nothing said with it could make it
- * another number, as "2 per side" or "2 (1 spare)" do.
+ * How many "x2", "2 motors" or "a pair" is, or null if it isn't a whole number. It's only `clear` if everything said with it is
+ * known to leave it as it is. "2 per side", "1 set" and "2 (1 spare)" could all be another number.
  */
 export function countOf(text: string): { count: number | null; clear: boolean } {
   const said = text.trim().toLowerCase().replace(/^a /, '')
   const [, n, rest] = /^(?:[x×]\s?)?(\d{1,4})(?:\.0+)?(?![\d.])(.*)$/.exec(said) ?? []
   if (!n) return Object.hasOwn(NUMBER_WORDS, said) ? { count: NUMBER_WORDS[said]!, clear: true } : { count: null, clear: false }
   if (/^\s*(?:[-–/~+]|or\b|to\b)\s*\d/.test(rest!)) return { count: null, clear: false }
-  return { count: Number(n), clear: !/\d|\b(per|every)\b|^\s*(each|on each)\s+\w/.test(rest!) && !changesIt(rest!) }
+  const [, pairs, more] = /^(\s*pairs?\b)?(.*)$/.exec(rest!)!
+  const count = Number(n) * (pairs ? 2 : 1)
+  const [, word, remark] = /^\s*([a-z×]*)\.?\s*(?:\(([^()]*)\))?$/.exec(more!) ?? []
+  const plain = word === '' || /^(x|×|pcs?|pieces?|off|ea|each|units?|nos?|total)$/.test(word ?? '-') || (/^[a-z]{3,}s$/.test(word ?? '') && !HOLDS_MORE.test(word!))
+  return { count, clear: plain && (remark === undefined || onlyRemarks(count, remark)) }
 }
 /** Without a plural. */
 export const single = (said: readonly string[]) => said.map((t) => (t.length > 3 && /[a-z]s$/.test(t) && !/(ss|is|us|sis)$/.test(t) && !hasDigit(t) ? t.slice(0, -1) : t))

@@ -17,16 +17,13 @@ export const sectionOf = (title: string): Section | null => SECTIONS.find(([, wo
 function isTitle(text: string): boolean {
   const start = SECTIONS.map(([, words]) => words.exec(text)).find(Boolean)?.[0] ?? ''
   const rest = text.slice(start.length).replace(/\([^()]*\)/g, '')
-  const more = rest.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-  if (/^\s*:\s*\S/.test(rest)) return false
-  // "Pins used on the Arduino" only goes on about what's in the list.
-  return more.length <= 2 || (more.length <= 7 && sectionOf(text) !== 'notes' && /^\s+(used|between|for|of|on|in|to|from|with|and)\b/i.test(rest) && !/\b(is|are|was|were|be|must|should|need|needs|has|have|will|can)\b|[.!?,;]/i.test(rest))
+  return !/^\s*:\s*\S/.test(rest) && rest.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length <= 2
 }
 
 type Column = 'ref' | 'part' | 'pin' | 'number' | 'about' | 'count' | 'place' | 'from' | 'fromPin' | 'to' | 'toPin' | 'color'
 
 const HEADINGS: Record<Column, RegExp> = {
-  count: /^(qty|quantity|count|amount|pcs|howmany|number)$/,
+  count: /^(qty|quantity|count|amount|pcs|howmany|number|units|(qty|quantity)(total|needed|required|used)|(total|used)(qty|quantity|units))$/,
   number: /^(partnumber|partno|mpn|manufacturerpartnumber|modelnumber|sku)$/,
   fromPin: /^(from|source|start)(pin|terminal|port)$|^pin(1|a|from)$/,
   toPin: /^(to|destination|dest|target|end)(pin|terminal|port)$|^pin(2|b|to)$/,
@@ -45,10 +42,10 @@ const columnOf = (cell: string): Column | null => {
 }
 
 /** What a shop or a budget wants to know. None of it says anything about the robot. */
-const SHOP = /^(unit |total |sub ?|est(imated)?\.? )*(price|cost|total|link|url|web ?(site|page)|supplier|vendor|store|shop|seller|source|bought|ordered|order ?(no\.?|number|code|date|link|qty|#)|datasheet|manufacturer|mfr|maker|brand|currency|usd|cad|eur|gbp|line|row|#|№|no\.?|item ?(no\.?|number|#))( ?(price|cost|each|ea|code|name|number|no\.?|#|from|date|page|per (unit|item|piece|part)|\([^()]*\)|[$€£]|usd|cad|eur|gbp))*\W*$/i
+const SHOP = /^(unit |total |sub ?|est(imated)?\.? )*(price|cost|total|link|url|web ?(site|page)|supplier|vendor|store|shop|seller|source|bought|ordered|order ?(no\.?|number|code|date|link|#)|datasheet|manufacturer|mfr|maker|brand|currency|usd|cad|eur|gbp|line|row|#|№|no\.?|item ?(no\.?|number|#))( ?(price|cost|each|ea|code|name|number|no\.?|#|from|date|page|per (unit|item|piece|part)|\([^()]*\)|[$€£]|usd|cad|eur|gbp))*\W*$/i
 /** The same, however it's put: "Supplier part number", "Price/unit". At least one of the words has to be about the shop. */
-const SHOPPING = new Set(['price', 'cost', 'total', 'subtotal', 'link', 'url', 'website', 'webpage', 'supplier', 'vendor', 'store', 'shop', 'seller', 'bought', 'order', 'ordered', 'datasheet', 'manufacturer', 'mfr', 'mfg', 'maker', 'brand', 'currency', 'usd', 'cad', 'eur', 'gbp', 'amount', '$', '€', '£'])
-const WITH_IT = new Set(['unit', 'units', 'est', 'estimated', 'each', 'ea', 'code', 'name', 'number', 'no', '#', 'from', 'date', 'page', 'per', 'item', 'items', 'piece', 'part', 'parts', 'product', 'line', 'qty', 'incl', 'excl', 'tax', 'vat', 'shipping', 'in', 'of', 'the', 'for', 'to', 'sku', 'id', 'ref'])
+const SHOPPING = new Set(['price', 'cost', 'total', 'subtotal', 'link', 'url', 'website', 'webpage', 'supplier', 'vendor', 'store', 'shop', 'seller', 'source', 'buy', 'bought', 'purchase', 'order', 'ordered', 'datasheet', 'manufacturer', 'mfr', 'mfg', 'maker', 'brand', 'currency', 'usd', 'cad', 'eur', 'gbp', 'amount', '$', '€', '£'])
+const WITH_IT = new Set(['unit', 'est', 'estimated', 'each', 'ea', 'code', 'name', 'number', 'no', '#', 'p', 'n', 'from', 'date', 'page', 'per', 'item', 'piece', 'part', 'product', 'line', 'incl', 'excl', 'tax', 'vat', 'shipping', 'in', 'of', 'the', 'for', 'to', 'where', 'sku', 'id', 'ref'])
 const aboutShop = (title: string): boolean => {
   const words = title.toLowerCase().match(/[a-z]+|[#$€£]/g) ?? []
   // On its own, "order" could be what goes on first.
@@ -111,6 +108,8 @@ function headings(cells: readonly string[]): Columns | null {
     if (column === 'pin') column = out.has('to') ? 'toPin' : out.has('from') ? 'fromPin' : 'pin'
     // An item's number is only its name if it has no other.
     if (column === 'ref' && out.has('ref') && REF.test(cell) && !REF.test(cells[out.get('ref')!]!)) out.set('ref', i)
+    // "Qty" is how many this robot has, whatever "Total qty" is.
+    if (column === 'count' && /^\W*(qty|quantity)\W*$/i.test(cell)) out.set('count', i)
     if (column && !out.has(column)) out.set(column, i)
     const part = column || cell.length > 60 ? null : /^(.*\S)\s+(?:pins?|terminals?)$/i.exec(cell.trim())?.[1]
     if (part) pinsOf.push({ column: i, part })
@@ -141,11 +140,33 @@ function saysNothing(title: string, cell: string, wire: boolean): boolean {
   if (SHOP.test(title) || aboutShop(title)) return !(/^(link|source)$/i.test(title) && /^[\d.]+\s*(mm|cm|in|v)?$/i.test(cell))
   return wire && LABEL.test(title) && !changesIt(cell)
 }
-/** Whether these columns still make sense after a title, going by what's in them on the next row. */
+/** How the end of a wire ends: "U1 5V", "S1.TRIG", "Motor +". */
+const PIN_LAST = /(?:[\s.:/_-]|^)(?:[ad]?\d{1,2}|vcc|vdd|vin|vm|vbat|gnd\d?|5v|3v3|3\.3v|sda|scl|rxd?|txd?|trig|echo|sig(?:nal)?|out|in|en|stby|pwm\w?|[ab]in\d|[ab]o\d|m[+-]|[+-]|plus|minus|positive|negative|red|black)\W*$/i
+/** Whether a row is two ends of a wire. A number on its own is more likely the line's. */
+export const isWire = ([one, two]: readonly string[]): boolean => !!one && !!two && !/^\d+\W*$/.test(one) && PIN_LAST.test(one) && PIN_LAST.test(two)
+/** A name from a drawing, such as "U1" or "CA". */
+const NAMED = /^[A-Z]{1,3}\d{0,3}$/
+type Listed = ReadonlySet<string>
+/** What the rows under a title are: the start of another list, or more of the one that's there. */
+function below(title: Section, next: readonly string[], columns: Columns | null, listed: Listed): 'new' | 'more' | null {
+  if (headings(next)) return 'new'
+  const said = next.map((c) => c.trim()).filter(Boolean)
+  const has = (c: Column) => !!columns?.at.has(c) && !!next[columns.at.get(c)!]?.trim()
+  const wire = isWire(said)
+  if (wire && title !== 'wire' && (has('to') || columns?.pinsOf.some((p) => next[p.column]?.trim()))) return 'more'
+  if (wire && title === 'wire') return 'new'
+  // A part that's been listed already is being put somewhere.
+  if (title === 'place' && said.length > 1 && listed.has(said[0]!.toLowerCase())) return 'new'
+  // Notes can be in two columns as well.
+  return (has('part') || has('number')) && (said.length > 2 || NAMED.test(said[0]!) || (title !== 'notes' && title !== 'sketch')) ? 'more' : null
+}
+/** Whether these columns still make sense in the list a title starts. */
 function suits(section: Section, { at, pinsOf }: Columns, next: readonly string[]): boolean {
   const has = (c: Column) => at.has(c) && !!next[at.get(c)!]?.trim()
-  return section === 'wire' ? has('to') || pinsOf.some((p) => next[p.column]?.trim()) : section === 'place' ? has('place') : section === 'part' && (has('part') || has('number'))
+  return section === 'wire' ? has('to') || pinsOf.some((p) => next[p.column]?.trim()) : section === 'place' && has('place')
 }
+/** Another column with a number of parts in it, which only matters if it's another number. */
+const COUNTS = /\b(qty|quantity|units|count|pcs|pieces)\b/i
 const REMARK = /^(nb|n\.b\.|todo|remember|important|warning|caution|tip)\b/i
 
 /** What the columns are if nobody says, going by what the table is about. */
@@ -175,9 +196,10 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
   let section = start
   let columns: Columns | null = null
   let titles: readonly string[] = []
+  const listed = new Set<string>()
   /** What's in the columns that nothing was read from. */
-  const asideIn = (cells: readonly string[], used: readonly (number | undefined)[], wire = false) => cells
-    .flatMap((c, n) => (used.includes(n) || saysNothing(titles[n]?.trim() ?? '', c.trim(), wire) ? [] : [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()])).join(', ') || null
+  const asideIn = (cells: readonly string[], used: readonly (number | undefined)[], wire = false, count: number | null = null) => cells
+    .flatMap((c, n) => (used.includes(n) || saysNothing(titles[n]?.trim() ?? '', c.trim(), wire) || (count !== null && COUNTS.test(titles[n] ?? '') && countOf(c).clear && countOf(c).count === count) ? [] : [titles[n]?.trim() ? `${titles[n]!.trim()}: ${c.trim()}` : c.trim()])).join(', ') || null
   for (const [i, written] of table.entries()) {
     const cells = written.map((c) => uncrossed(c.replace(/\s+/g, ' ')))
     const text = written.map((c) => c.trim()).filter(Boolean).join(' | ')
@@ -188,22 +210,36 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
       continue
     }
     const title = cells.filter((c) => c.trim()).length === 1 ? sectionOf(text) : null
-    if (title && (isTitle(text) || (!columns && !out.length && title !== 'notes' && title !== 'sketch'))) {
-      section = title
-      if (columns && !suits(title, columns, table.slice(i + 1).find((r) => r.some((c) => c.trim())) ?? [])) columns = null
-      continue
+    if (title) {
+      const next = table.slice(i + 1).find((r) => r.some((c) => c.trim())) ?? []
+      const [is, short, idle] = [below(title, next, columns, listed), isTitle(text), title === 'notes' || title === 'sketch']
+      // One such as "Electrical" can only name a few of the parts in a list that goes on after it.
+      if (is === 'more' && short) continue
+      if (is !== 'more' && (short || (!idle && (is === 'new' || (!columns && !out.length))))) {
+        section = title
+        if (columns && !suits(title, columns, next)) columns = null
+        if (!short && changesIt(text)) out.push({ kind: 'lost', at: at(i), text, why: null })
+        continue
+      }
     }
     // A note partway down, which only starts like a title.
     if (title || (columns && cells.filter((c) => c.trim()).length === 1 && REMARK.test(text))) {
       out.push({ kind: 'lost', at: at(i), text, why: null })
       continue
     }
-    if (section === 'notes' || section === 'sketch') continue
+    const found = headings(cells.map((c) => c.slice(0, MOST.line)))
+    // Whatever the row before said, headings are the start of a list. A whole page of notes is still that.
+    if (found && section !== start && (section === 'notes' || section === 'test' || section === 'sketch')) section = null
+    if (section === 'notes' || section === 'sketch') {
+      // Under a row that says "Notes" there can still be a part or a wire.
+      const said = cells.map((c) => c.trim()).filter(Boolean)
+      if (section === 'notes' && said.length > 1 && (NAMED.test(said[0]!) || isWire(said))) out.push({ kind: 'lost', at: at(i), text, why: null })
+      continue
+    }
     if (section === 'test') {
       out.push({ kind: 'test', at: at(i), text, says: text })
       continue
     }
-    const found = headings(cells.map((c) => c.slice(0, MOST.line)))
     if (cells.some((c) => c.length > MOST.line)) {
       out.push({ kind: 'lost', at: at(i), text, why: null })
       continue
@@ -238,14 +274,15 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     const on = cell('place') || (use && !use.has('place') && spare >= 0 ? cells[spare]!.trim() : '')
     const extra = (columns?.more ?? []).flatMap(({ column, say }) => {
       const c = (cells[column] ?? '').trim()
-      const said = c && say(c)
+      if (saysNothing('', c, false)) return []
+      const said = say(c)
       return said === null ? [] : [{ column, said }]
     })
     const place = on && !isBase(on) ? underTitle(under, [on, ...extra.map((e) => e.said)].filter(Boolean).join(', ')) : on
     const { count, clear } = countOf(cell('count'))
     // With a name for each, how many there are is clear without being told.
     const counts = says && (clear || !cell('count')) && (refs.length < 2 || count === null || count === refs.length)
-    const aside = asideIn(cells, [...(['ref', 'part', 'number', 'about', 'place'] as const).map((c) => use?.get(c)), ...(counts ? [use?.get('count')] : []), ...(place ? extra.map((e) => e.column) : []), ...(cell('place') ? [] : [spare])])
+    const aside = asideIn(cells, [...(['ref', 'part', 'number', 'about', 'place'] as const).map((c) => use?.get(c)), ...(counts ? [use?.get('count')] : []), ...(place ? extra.map((e) => e.column) : []), ...(cell('place') ? [] : [spare])], false, counts && clear ? count : null)
     if (says && count === 0) {
       out.push({ kind: 'lost', ...base, why: 'It says there are none of these.' })
       continue
@@ -255,6 +292,7 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
       else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, about, count, piece: null, doubt: null, aside })
     }
     const named = refs.length ? refs : says ? [says] : []
+    if (says) for (const n of named) listed.add(n.toLowerCase())
     if (place) for (const ref of named) out.push({ kind: 'place', ...base, ref, says: place, exact: null, aside: says ? null : aside })
     if (!says && !(place && named.length)) out.push(text.includes('~~') ? { kind: 'lost', at: at(i), text: uncrossedMarks(text), why: CROSSED } : { kind: 'lost', ...base, why: null })
   }

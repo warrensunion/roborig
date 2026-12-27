@@ -2,11 +2,11 @@
 // differences people make, such as bullets, tables and arrows, and gives back any line it can't use instead of dropping it.
 import { Problem } from '../cad/problem.ts'
 import { draftOf, MOST, tooMuch, type Draft, type NewRow } from './draft.ts'
-import { rowsFrom, sectionOf, type Section } from './table.ts'
+import { isWire, rowsFrom, sectionOf, type Section } from './table.ts'
 import { onlyGroups, saysWhere, underTitle } from './where.ts'
 import { changesIt, COLORS, colorOf, CROSSED, single, squeeze, tokens, uncrossed, uncrossedMarks } from './words.ts'
 
-const tidy = (line: string) => line.replace(/\*\*|__(?=\S)|(?<=\S)__|`/g, '').trim()
+const tidy = (line: string) => line.replace(/\*\*|__(?=\S)|(?<=\S)__|`/g, '').replace(/\s*[✓✔☑✅]\uFE0F?\s*$/u, '').trim()
 
 /** The two halves of "left motor: TT gear motor", or null if it doesn't come apart. */
 export function pair(line: string): [string, string] | null {
@@ -84,8 +84,16 @@ const GOES = /\s+(?:(?:is|are|be|gets?|hangs?|goes|go|sits?|mounts?|mounted|bolt
 const LOUD = /^([A-Z][A-Z/& ]{2,}?)\s*(?:\((.*)\))?\s*:?$/
 const LOUD_WIRES = /^(PWR|POWER|SIG|SIGNALS?|ELEC|CONN)\b/
 
+/** A line with all of one side crossed out: "uno A5 -> ~~sensor ECHO~~". */
+const HALF = /(?:[:=>→⟶➜\t]\s*|\s{2}|\s(?:[-–—]|to)\s+)~~[^~]+~~\s*$|^\s*(?:[-*•+]\s+)?~~[^~]+~~(?:\s*(?:[:=→⟶➜\t]|<?[-–—]{1,3}>)|\s{2}|\s(?:[-–—]|to)\s)/
+const twoEnds = (line: string): boolean => isWire(line.split(ARROW)) || isWire(pair(line) ?? [])
+/** Whether a word such as "Notes" or "Goal" is only in the middle of the wires, going by the next line. */
+const amongWires = (title: string, next: string | undefined): boolean => !!next && !/\S\s+\S+\s+\S/.test(title) && (sectionOf(title) ?? 'wire') !== 'wire' && twoEnds(tidy(next.replace(/^\s*[-*•]\s+/, '')))
 /** Sections whose lines become something. */
 const kept = (section: Section | null) => section === 'part' || section === 'place' || section === 'wire'
+
+/** Whether the gap at `i` is only one of those between every two lines of a list. */
+const loose = (lines: readonly string[], i: number): boolean => !lines[i - 2]?.trim() && !!lines[i + 1]?.trim() && !lines[i + 2]?.trim()
 
 export function readLayout(text: string): Draft {
   if (text.length > MOST.characters) throw new Problem('That’s too long to be a build spec')
@@ -97,7 +105,7 @@ export function readLayout(text: string): Draft {
   let [name, section]: [string | null, Section | null] = [null, null]
   /** The section's own heading, and any smaller one inside it. */
   let [level, under]: [number, string | null] = [0, null]
-  /** How many rows there were at a title that isn't a heading, or null. A gap after its list is the end of it. */
+  /** How many rows there were at a title such as "Left side:", or null. A gap after its list is the end of it, but not of a heading's. */
   let since: number | null = null
   /** Where the last wire came from, for one drawn as a branch of it. */
   let from = ''
@@ -112,11 +120,11 @@ export function readLayout(text: string): Draft {
   /** The words the parts are called by. */
   const called = new Set<string>()
   /** A smaller title. It says something about what's under it, or only what kind of things they are, or else it's one more line nobody could use. */
-  const titled = (title: string, at: string, as: string, heading = false) => {
+  const titled = (title: string, at: string, as: string, lasts = false) => {
     under = title
     const idle = section === 'place' ? !saysWhere(title, called) && !onlyGroups(title, called) : (section === 'part' || section === 'wire') && changesIt(title)
     if (idle) lost(at, as)
-    since = heading ? null : rows.length
+    since = lasts ? null : rows.length
   }
   for (let [i, raw] of lines.entries()) {
     const [at, as] = [`line ${i + 1}`, written[i]!.trim()]
@@ -141,15 +149,20 @@ export function readLayout(text: string): Draft {
       continue
     }
     endTable()
-    if (!raw.trim() && section === 'place' && since !== null && rows.length > since) [under, since] = [null, null]
+    if (!raw.trim() && section === 'place' && since !== null && rows.length > since && !loose(lines, i)) [under, since] = [null, null]
     if (raw.length > MOST.line) {
       if (section !== 'notes' && section !== 'sketch') lost(at, as)
       continue
     }
     if (section !== 'sketch' && raw.includes('~~')) {
-      const [left, all] = [uncrossed(raw), tidy(uncrossedMarks(raw))]
+      const left = section === 'place' ? uncrossed(raw).replace(/\s+[-–—]\s*$/, '') : uncrossed(raw)
       // "Caster: ~~ball caster~~" has nothing left to say about the caster.
-      const half = kept(section) && (!!pair(all) || joins(all)) && !pair(tidy(left)) && !joins(tidy(left))
+      const half = kept(section) && HALF.test(raw) && !(section === 'place' && (pair(tidy(left)) || joins(tidy(left))))
+      if (half && section === 'part' && !/[:=]\s*~~/.test(raw)) {
+        // After a gap or a dash it could be the price.
+        rows.push({ kind: 'part', at, text: uncrossedMarks(as), ref: '', says: tidy(left).replace(/^[-*•+]\s+|\s+[-–—]\s*$/g, ''), count: null, piece: null, doubt: 'Part of this line is crossed out.' })
+        continue
+      }
       if (left !== raw && (half || !/[\p{L}\p{N}]/u.test(left.replace(/^\s*\d+[.)]/, '')))) {
         if (section !== 'notes') lost(at, uncrossedMarks(as), CROSSED)
         continue
@@ -160,17 +173,21 @@ export function readLayout(text: string): Draft {
     const line = tidy(raw.replace(/^\s*(?:[-*•+]|\d+[.)])\s+(?!(?:[-–—=]*>|[→⟶➜])\s)/, ''))
     if (!line || /^([-=*_]\s*){3,}$/.test(line) || /^<!--.*-->$/.test(line)) continue
     const heading = /^\s*(#+)\s*(.*?)\s*#*\s*$/.exec(raw)
+    if (section === 'wire' && !heading && amongWires(tidy(line).replace(/[:.]$/, ''), lines.slice(i + 1).find((l) => l.trim()))) {
+      lost(at, as)
+      continue
+    }
     const loud = !heading && line === raw.trim() && !lines[i - 1]?.trim() && lines[i + 1]?.trim() ? LOUD.exec(line) : null
     if (loud && (sectionOf(loud[1]!) || section)) {
       const next = sectionOf(loud[1]!) ?? (LOUD_WIRES.test(line) ? 'wire' : null)
       if (next) [section, level] = [next, 2]
-      if (!next || (changesIt(loud[2] ?? '') && kept(section))) titled(line.replace(/:$/, ''), at, as)
+      if (!next || (changesIt(loud[2] ?? '') && kept(section))) titled(line.replace(/:$/, ''), at, as, true)
       under = section === 'wire' ? `${loud[1]} ${loud[2] ?? ''}` : next ? null : under
       continue
     }
     const bold = !heading && section && /^\s*\*\*[^*]+\*\*:?\s*$/.test(raw)
     if (bold && !sectionOf(line)) {
-      titled(line.replace(/:$/, ''), at, as)
+      titled(line.replace(/:$/, ''), at, as, true)
       continue
     }
     const title = tidy(heading?.[2] ?? '') || (!pair(line) && /:$/.test(line) ? line.slice(0, -1) : line)
@@ -216,7 +233,10 @@ export function readLayout(text: string): Draft {
     }
     else if (section === 'test') rows.push({ kind: 'test', at, text: as, says: line })
     else if (section === 'sketch') (sketch ??= []).push(written[i]!)
-    else if (section !== 'notes') {
+    else if (section === 'notes') {
+      // Only a title in the wrong place would hide a wire under it.
+      if (twoEnds(line)) lost(at, as)
+    } else {
       const named = /^(?:name|robot)\s*:\s*(.+)$/i.exec(line)
       const test = /^(?:goal|test|task|goal\s*\/\s*test)\s*:\s*(.+)$/i.exec(line)
       if (test) {

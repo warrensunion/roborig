@@ -104,9 +104,9 @@ function crossedIn(xml: string): Set<string> {
 /** `left` is how many more characters there's room for in the whole workbook. */
 function cellsIn(xml: string, words: readonly string[], crossed: ReadonlySet<string>, left: { characters: number }): string[][] {
   const rows: string[][] = []
-  let [row, column, kind, style, reading, value] = [-1, -1, '', '', false, '']
+  let [row, column, kind, style, reading, struck, value] = [-1, -1, '', '', false, false, '']
   const walk = tags(xml, (text) => {
-    if (reading) value += text
+    if (reading && text) value += struck ? `~~${text}~~` : text
   })
   for (const tag of walk) {
     const name = nameOf(tag)
@@ -122,6 +122,7 @@ function cellsIn(xml: string, words: readonly string[], crossed: ReadonlySet<str
       column = letters ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : column + 1
       kind = is.get('t') ?? 'n'
       style = is.get('s') ?? '0'
+      struck = false
       value = ''
     } else if (name === 'c' && row >= 0 && column >= 0 && column < MOST_COLUMNS) {
       const text = kind === 's' ? words[Number(value)] ?? '' : kind === 'e' ? '' : kind === 'b' ? (value === '1' ? 'yes' : 'no') : plain(value)
@@ -132,6 +133,8 @@ function cellsIn(xml: string, words: readonly string[], crossed: ReadonlySet<str
       const said = text.replace(/\s+/g, ' ').trim()
       rows[row]![column] = said && crossed.has(style) ? `~~${said}~~` : said
     }
+    if (name === 'r') struck = false
+    else if (name === 'strike') struck = isOn(tag)
     reading = (name === 'v' || name === 't') && opens
   }
   return rows

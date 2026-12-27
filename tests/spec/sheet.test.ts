@@ -78,6 +78,10 @@ it('leaves out words that are crossed out inside a cell', () => {
   }
   const { rows } = draftFrom(null, readXlsx(zipSync(Object.fromEntries(Object.entries(files).map(([name, xml]) => [name, strToU8(xml)])))))
   expect(rows.map((r) => [r.kind, r.kind === 'part' ? r.says : r.kind === 'lost' ? r.why : ''])).toEqual([['part', 'Arduino Uno'], ['lost', 'It’s crossed out.']])
+  // Some programs keep the words in the cell itself.
+  const words = [...files['xl/sharedStrings.xml'].matchAll(/<si>(.*?)<\/si>/g)].map((m) => m[1]!)
+  const inline = { ...files, 'xl/sharedStrings.xml': '<sst/>', 'xl/worksheets/s.xml': files['xl/worksheets/s.xml'].replace(/<c t="s"><v>(\d)<\/v><\/c>/g, (_, n) => `<c t="inlineStr"><is>${words[Number(n)]}</is></c>`) }
+  expect(draftFrom(null, readXlsx(zipSync(Object.fromEntries(Object.entries(inline).map(([name, xml]) => [name, strToU8(xml)]))))).rows.map((r) => r.kind)).toEqual(['part', 'lost'])
 })
 
 describe('a workbook saved by Excel itself', () => {

@@ -122,20 +122,33 @@ function clearest(robot: RobotFile, library: PartLibrary, part: PartFile, seat: 
   const boxes = [...boxesFrom(tried.robot, library, seat.to)]
   const mine = boxes.filter(([name]) => instanceOf(name) === tried.instance).map(([, b]) => b)
   const others = boxes.filter(([name]) => ![tried.instance, instanceOf(seat.to)].includes(instanceOf(name))).map(([, b]) => b)
+  // Moving it about on its place never changes what's at its height, so only those can be in the way.
+  const near = mine.flatMap((a) => others.filter((b) => Math.min(a.max[2], b.max[2]) - Math.max(a.min[2], b.min[2]) > 1e-4).map((b) => [a, b] as const))
+  /** How much of it is inside something else, or `least` once it's known to be no better than that. */
+  const insideAt = (x: number, y: number, least: number): number => {
+    let sum = 0
+    for (const [a, b] of near) {
+      const wide = Math.min(a.max[0] + x, b.max[0]) - Math.max(a.min[0] + x, b.min[0])
+      if (wide <= 1e-4) continue
+      const deep = Math.min(a.max[1] + y, b.max[1]) - Math.max(a.min[1] + y, b.min[1])
+      if (deep > 1e-4 && (sum += wide * deep) >= least) return sum
+    }
+    return sum
+  }
+  /** How far it hangs over the edge along one way. */
+  const past = (k: 0 | 1, by: number) => mine.reduce((most, a) => Math.max(most, -seat.room[k] - GRID - a.min[k]! - by, a.max[k]! + by - seat.room[k] - GRID), 0)
   let best = { spot: middle, far: Infinity }
   let least = Infinity
   // A big plate has millions of spots this fine.
   const grid = GRID * Math.ceil(Math.max(roomX, roomY) / (MOST_STEPS * GRID))
   const steps = (room: number) => Math.floor(room / grid + 1e-9)
-  for (let i = -steps(roomX); i <= steps(roomX); i++) for (let j = -steps(roomY); j <= steps(roomY); j++) {
-    const by = [i * grid, j * grid, 0]
-    const over = Math.max(0, ...mine.flatMap((a) => seat.room.flatMap((room, k) => [-room - GRID - a.min[k]! - by[k]!, a.max[k]! + by[k]! - room - GRID])))
+  const across = Array.from({ length: 2 * steps(roomY) + 1 }, (_, n) => past(1, (n - steps(roomY)) * grid))
+  for (let i = -steps(roomX); i <= steps(roomX); i++) for (let j = -steps(roomY), along = past(0, i * grid); j <= steps(roomY); j++) {
+    const by = [i * grid, j * grid]
+    const over = Math.max(along, across[j + steps(roomY)]!)
     const far = Math.hypot(by[0]! - want[0], by[1]! - want[1]) + (over > 1e-9 ? 1 + 4 * over : 0)
     if (far >= best.far - 1e-9) continue
-    const inside = mine.reduce((sum, a) => sum + others.reduce((s, b) => {
-      const [x, y, z] = by.map((d, k) => Math.min(a.max[k]! + d, b.max[k]!) - Math.max(a.min[k]! + d, b.min[k]!)) as [number, number, number]
-      return x > 1e-4 && y > 1e-4 && z > 1e-4 ? s + x * y : s
-    }, 0), 0)
+    const inside = insideAt(by[0]!, by[1]!, least)
     const spot = { ...middle, offset: [+by[0]!.toFixed(6), +by[1]!.toFixed(6)] as [number, number] }
     if (!inside) best = { spot, far }
     else if (best.far === Infinity && inside < least - 1e-9) {
