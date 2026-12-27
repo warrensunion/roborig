@@ -10,7 +10,7 @@ import { makeFrom, openFile } from './job.ts'
 import { Lines } from './Lines.tsx'
 import { askClaude, readText, type Read } from './open.ts'
 import { MAKE } from './settle.ts'
-import { planFor, type Source } from './spec.ts'
+import { planFor, type Source, type Spec } from './spec.ts'
 import { Start } from './Start.tsx'
 import { take, takeAnswer } from './take.ts'
 import { the } from './words.ts'
@@ -20,7 +20,7 @@ import './spec.css'
 interface Props { session: Session; state: State; build: Build; scene: StageScene | null; open: boolean; onSketch: () => void }
 type Prose = Extract<Read, { kind: 'prose' }>
 /** Something said about one robot, which is no use beside another. */
-interface About<T> { id: string; what: T }
+interface About<T> { id: string; spec: Spec | null; what: T }
 
 export default function SpecPanel({ session, state, build, scene, open, onSketch }: Props) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -32,7 +32,7 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
   const [again, setAgain] = useState(false)
   const { id } = state.example
   const spec = again ? null : state.spec
-  const about = <T,>(what: T | null): About<T> | null => (what === null ? null : { id: session.get().example.id, what })
+  const about = <T,>(what: T | null): About<T> | null => (what === null ? null : { id: session.get().example.id, spec: session.get().spec, what })
   useEffect(() => {
     setProblem(null)
     setAgain(false)
@@ -120,7 +120,7 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
         read([...e.dataTransfer.files])
       }}
     >
-      <p className="spec-busy" role="status">{busy ?? (note?.id === id ? note.what : null)}</p>
+      <p className="spec-busy" role="status">{busy ?? (note?.id === id && note.spec === state.spec ? note.what : null)}</p>
       {problem && <p className="import-error" role="alert">{/[.?!]$/.test(problem) ? problem : `${problem}.`}</p>}
       {prose?.id === id && <Prose prose={prose.what} onClose={() => setProse(null)} />}
       {spec ? <Lines key={id} session={session} state={state} spec={spec} build={build} scene={scene} busy={!!busy} onAnswer={answer} onFiles={read} onAnother={() => setAgain(true)} onSentences={(file) => setProse(about<Prose>({ kind: 'prose', file, what: 'partly written in sentences' }))} onProblem={setProblem} onSketch={onSketch} />
