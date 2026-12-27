@@ -1,8 +1,8 @@
 // Reads where a part goes. "Under the chassis, 70 mm back" is another part, a side of it, and a distance along that side.
 import type { Quat, Vec3 } from '../core/format.ts'
 import { rotate } from '../core/math.ts'
-import { FILLER } from './names.ts'
-import { spell, tokens } from './words.ts'
+import { FILLER, NAMES } from './names.ts'
+import { single, spell, tokens } from './words.ts'
 
 /** Ahead is +x, left is +y, and up is +z, as a robot stands. */
 const WAYS: Record<string, Vec3> = { ahead: [1, 0, 0], back: [-1, 0, 0], left: [0, 1, 0], right: [0, -1, 0], up: [0, 0, 1], down: [0, 0, -1] }
@@ -29,6 +29,8 @@ export interface Where {
   turn: number | null
   /** The way it should point. `of` is what's said just before, which may be only one side of it: "USB facing back". */
   facing: { way: Vec3; word: string; of: string[] } | null
+  /** How it's said to stand, if that isn't flat: "on its side". */
+  posed: string | null
   /** What it's said to be next to, such as "behind the battery". */
   by: { says: string; words: string[] }[]
   /** What had to be read into it. */
@@ -42,7 +44,7 @@ export function readWhere(says: string): Where {
   let rest = ` ${spell(says).toLowerCase().normalize('NFKC').replace(/[−–]/g, '-').replace(/°/g, ' degrees ')} `
     .replace(/(?<![\d.])(?:(\d+)[\s-]+)?(\d+)[/⁄](\d+)(?=\s*(?:in|inch|inches|")(?![a-z]))/g, (_, whole: string | undefined, a: string, b: string) => `${+(Number(whole ?? 0) + Number(a) / Number(b)).toFixed(4)}`)
     .replace(/(\d),(\d{1,2})(?=\s*(?:mm|cm|in|m)\b)/g, '$1.$2')
-  const out: Where = { text: says, moves: [], along: null, across: null, middle: false, turn: null, facing: null, by: [], guess: null, words: [] }
+  const out: Where = { text: says, moves: [], along: null, across: null, middle: false, turn: null, facing: null, posed: null, by: [], guess: null, words: [] }
   const guess = (what: string) => (out.guess = out.guess ? `${out.guess} ${what}` : what)
   let outside = false
   const take = (pattern: string, use: (m: RegExpExecArray) => void) => {
@@ -60,6 +62,7 @@ export function readWhere(says: string): Where {
     guess('Took “sideways” to be a quarter turn.')
   })
   take('\\b(?:(?:that\\s+)?(?:pointing|sticks?|sticking|facing)\\s+)?(?:out\\s+)?away from (?:the )?(?:body|chassis|plate|frame|car|robot|middle)\\b', () => (outside = true))
+  take('\\b(?:(?:standing|stood|lying|laid)\\s+(on\\s+(?:its|their)\\s+(?:side|edge|end|back|face))|(on\\s+(?:its|their)\\s+side))\\b', (m) => (out.posed = (m[1] ?? m[2])!))
   const turn = (n: string, clock: string | undefined, all: string) => {
     out.turn = /^c(?!cw|ounter)/.test(clock ?? '') ? -Number(n) : Number(n)
     if (!clock && out.turn % 180) guess(`Took “${all.replace(/\s*degrees/, '°').trim()}” to be anticlockwise, seen from above.`)
@@ -125,6 +128,34 @@ const SAID: Record<string, string[]> = {
 /** Every word that could mean this place. "motorLeft" goes by motor and left. */
 export const wordsFor = (port: string): string[] => port.replace(/([A-Z])/g, ' $1').toLowerCase().split(' ').flatMap((w) => (Object.hasOwn(SAID, w) ? SAID[w]! : [w]))
 /** Words that only join the others up. */
-export const JOINING = new Set([...FILLER, 'on', 'onto', 'into', 'at', 'by', 'off', 'mounted', 'mount', 'mounts', 'fixed', 'bolted', 'screwed', 'glued', 'taped', 'attached', 'fastened', 'held', 'sits', 'sitting', 'goes', 'side', 'place', 'port', 'spot', 'slot', 'position', 'mounting', 'made', 'output', 'pushed', 'push', 'pressed', 'its', 'it', 'is', 'are', 'that', 'plate', 'part', 'towards', 'toward', 'also', 'just', 'surface', 'face', 'each', 'both', 'sides', 'has', 'then', 'shifted', 'offset', 'moved', 'placed', 'put', 'hung', 'middle', 'centre', 'center'])
+export const JOINING = new Set([...FILLER, 'on', 'onto', 'into', 'at', 'by', 'off', 'mounted', 'mount', 'mounts', 'fixed', 'bolted', 'screwed', 'glued', 'taped', 'attached', 'fastened', 'held', 'sits', 'sitting', 'goes', 'side', 'place', 'port', 'spot', 'slot', 'position', 'mounting', 'made', 'output', 'pushed', 'push', 'pressed', 'its', 'it', 'is', 'are', 'that', 'plate', 'part', 'towards', 'toward', 'also', 'just', 'surface', 'face', 'sides', 'has', 'then', 'shifted', 'offset', 'moved', 'placed', 'put', 'hung', 'middle', 'centre', 'center'])
 /** Everything else sits on it. */
 export const isBase = (says: string) => /^\W*(?:(?:it(?:'s|’s| is)?|this is)\s+)?(?:the\s+)?(base|frame|root|everything\b.*|nothing|bottom of everything|on the (floor|ground)|none|n\/a|-|–|—)\W*$/i.test(says.trim())
+
+/** Whether this says anything about a place. "TBD" doesn't. */
+export const saysAny = (w: Where): boolean => !!(w.moves.length || w.by.length || w.middle || w.facing || w.posed) || w.along !== null || w.across !== null || w.turn !== null || w.words.some((x) => !JOINING.has(x) && !OPEN.has(x))
+const OPEN = new Set(['tbd', 'tbc', 'todo', 'unknown', 'undecided', 'unsure', 'anywhere', 'wherever', 'any', 'later', 'decide'])
+
+/** What a title such as "Left side" or "Turned 180" says about everything under it, or null if it's about something else. */
+function placeIn(title: string): Where | null {
+  const where = readWhere(title)
+  const words = where.words.filter((w) => !JOINING.has(w))
+  const ways = new Set<string | number | undefined>(words.map((w) => levelOf(w) || sideOf(w)?.at))
+  const both = [[1, -1], [AT.left, AT.right], [AT.ahead, AT.back]].some(([a, b]) => ways.has(a!) && ways.has(b!))
+  return saysAny(where) && !where.by.length && !both && !ways.has(undefined) ? where : null
+}
+export const saysWhere = (title: string): boolean => !!placeIn(title)
+/** What a line says about a place, with what the title over it adds. */
+export function underTitle(title: string | null, says: string): string {
+  const over = title ? placeIn(title) : null
+  if (!over || isBase(says)) return says
+  const own = readWhere(says).words
+  const said = (w: string) => own.some((o) => o === w || (levelOf(w) ? levelOf(o) === levelOf(w) : !!sideOf(w) && sideOf(o)?.at === sideOf(w)!.at))
+  const more = over.moves.length || over.turn !== null || over.facing || over.posed || over.along !== null || over.across !== null
+  return more || !over.words.filter((w) => !JOINING.has(w)).every(said) ? `${title}, ${says}` : says
+}
+/** Whether a title only says what kind of things are under it. `known` has the words the spec calls its parts. */
+export const onlyGroups = (title: string, known: ReadonlySet<string>): boolean =>
+  single(tokens(title.replace(/\bsteps?\s+\d+\b/gi, ''))).every((w) => JOINING.has(w) || GROUPS.has(w) || CALLED.has(w) || known.has(w))
+const GROUPS = new Set(['power', 'electronic', 'electrical', 'electric', 'mechanical', 'hardware', 'drive', 'drivetrain', 'train', 'motion', 'logic', 'data', 'control', 'brain', 'sensing', 'structure', 'main', 'other', 'misc', 'everything', 'else', 'rest', 'thing', 'stuff', 'component', 'body', 'step', 'first', 'next', 'last', 'finally', 'where'])
+const CALLED = new Set(Object.values(NAMES).flatMap((n) => [...n.same, ...n.loose]).flatMap((n) => single(tokens(n))))

@@ -77,10 +77,30 @@ function wordList(xml: string): string[] {
   return out
 }
 
-function cellsIn(xml: string, words: readonly string[]): string[][] {
+/** The styles that cross out what's in a cell, by number. */
+function crossedIn(xml: string): Set<string> {
+  const fonts: boolean[] = []
+  const out = new Set<string>()
+  let [inFonts, inStyles, n] = [false, false, 0]
+  for (const tag of tags(xml)) {
+    const name = nameOf(tag)
+    const opens = tag[0] !== '/' && !tag.endsWith('/')
+    if (name === 'fonts') inFonts = opens
+    else if (name === 'cellXfs') inStyles = opens
+    else if (inFonts && name === 'font' && tag[0] !== '/') fonts.push(false)
+    else if (inFonts && name === 'strike') fonts[fonts.length - 1] = !/^(0|false)$/.test(attributesOf(tag).get('val') ?? '')
+    else if (inStyles && name === 'xf' && tag[0] !== '/') {
+      if (fonts[Number(attributesOf(tag).get('fontId'))]) out.add(String(n))
+      n++
+    }
+  }
+  return out
+}
+
+/** `left` is how many more characters there's room for in the whole workbook. */
+function cellsIn(xml: string, words: readonly string[], crossed: ReadonlySet<string>, left: { characters: number }): string[][] {
   const rows: string[][] = []
-  let total = 0
-  let [row, column, kind, reading, value] = [-1, -1, '', false, '']
+  let [row, column, kind, style, reading, value] = [-1, -1, '', '', false, '']
   const walk = tags(xml, (text) => {
     if (reading) value += text
   })
@@ -97,14 +117,16 @@ function cellsIn(xml: string, words: readonly string[]): string[][] {
       const letters = /^[A-Z]{1,3}/.exec(is.get('r') ?? '')?.[0]
       column = letters ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : column + 1
       kind = is.get('t') ?? 'n'
+      style = is.get('s') ?? '0'
       value = ''
     } else if (name === 'c' && row >= 0 && column >= 0 && column < MOST_COLUMNS) {
       const text = kind === 's' ? words[Number(value)] ?? '' : kind === 'e' ? '' : kind === 'b' ? (value === '1' ? 'yes' : 'no') : plain(value)
       // One long text can be in thousands of cells.
-      if ((total += text.length) > MOST.characters) throw new Problem('That’s too long to be a build spec')
+      if ((left.characters -= text.length) < 0) throw new Problem('That’s too long to be a build spec')
       while (rows.length <= row) rows.push([])
       while (rows[row]!.length < column) rows[row]!.push('')
-      rows[row]![column] = text.replace(/\s+/g, ' ').trim()
+      const said = text.replace(/\s+/g, ' ').trim()
+      rows[row]![column] = said && crossed.has(style) ? `~~${said}~~` : said
     }
     reading = (name === 'v' || name === 't') && opens
   }
@@ -116,7 +138,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   let files: Record<string, Uint8Array>
   try {
     files = unzipSync(bytes, { filter: (f: { name: string; originalSize: number }) => {
-      if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/i.test(f.name)) return false
+      if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/i.test(f.name)) return false
       if ((unpacked += f.originalSize) > MOST_UNPACKED) throw new Problem('That workbook is too big to be a build spec')
       return true
     } })
@@ -129,7 +151,11 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   if (book === null) throw new Problem(NOT_EXCEL)
   const targets = new Map([...tags(text('xl/_rels/workbook.xml.rels') ?? '')].filter((t) => nameOf(t) === 'Relationship' && t[0] !== '/').map(attributesOf).map((r) => [r.get('Id'), r.get('Target') ?? '']))
   const words = wordList(text('xl/sharedStrings.xml') ?? '')
+  const crossed = crossedIn(text('xl/styles.xml') ?? '')
+  const left = { characters: MOST.characters }
   const out: Sheet[] = []
+  /** Every sheet has a file of its own, so one that's listed again isn't another sheet. */
+  const read = new Set<string>()
   for (const tag of tags(book)) {
     if (nameOf(tag) !== 'sheet' || tag[0] === '/') continue
     const is = attributesOf(tag)
@@ -137,8 +163,10 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if ((is.get('state') ?? 'visible') !== 'visible') continue
     // The link to a sheet's file is "r:id", which is the only id left once "sheetId" is out of the way.
     const target = (targets.get(is.get('id')) ?? '').replace(/^\/?(xl\/)?/, 'xl/')
+    if (read.has(target.toLowerCase())) continue
+    read.add(target.toLowerCase())
     const xml = text(target)
-    if (xml !== null) out.push({ name: plain(is.get('name') ?? '') || null, rows: cellsIn(xml, words) })
+    if (xml !== null) out.push({ name: plain(is.get('name') ?? '') || null, rows: cellsIn(xml, words, crossed, left) })
   }
   if (!out.length) throw new Problem(NOT_EXCEL)
   return out

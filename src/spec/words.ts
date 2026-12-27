@@ -12,6 +12,24 @@ export const tokens = (text: string): string[] => spell(text).toLowerCase().norm
   .flatMap((t) => UNITS.exec(t)?.slice(1) ?? [t])
 
 export const hasDigit = (t: string) => /\d/.test(t)
+/** Runs of spaces cut to two, which is still enough to tell columns apart. A long run would take some patterns seconds to get past. */
+export const squeeze = (text: string): string => text.replace(/[^\S\n]{2,}/g, '  ')
+/** What's left once anything ~~crossed out~~ is gone. */
+export const uncrossed = (text: string): string => (text.includes('~~') ? text.replace(/~~(?:(?!~~).)+~~/g, '') : text)
+export const CROSSED = 'It’s crossed out.'
+
+const CHANGES = /(?<![a-z])(?:not|no(?!\.?\s*\d)|don['’]?t|never|yet|later|optional(?:ly)?|if|unless|without|via|through|spares?|skip(?:ped)?|missing|removed?|instead|cut|disconnect(?:ed)?|unused|broken|tb[dc]|to ?do|resistors?|capacitors?|diodes?|fuses?|divider|shifter|regulator|relay)(?![a-z])|\d\s?(?:k|Ω|ohms?|µf|uf|nf|pf)(?![a-z])/i
+/** Whether some of this changes what the line it's with means, so it can't go by without a word. */
+export const changesIt = (text: string): boolean => CHANGES.test(text)
+
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+export const NUMBER_WORDS: Readonly<Record<string, number>> = { ...Object.fromEntries(NUMBERS.map((w, i) => [w, i + 1])), pair: 2, both: 2 }
+/** How many "x2", "2 pcs" or "a pair" is, or null if it isn't a whole number. */
+export function countOf(text: string): number | null {
+  const said = text.trim().toLowerCase().replace(/^a /, '')
+  const [, n] = /^(?:x\s?)?(\d{1,4})(?:\.0+)?\s?(?:x|×|pcs?\.?|pieces?|off|ea\.?|each|units?)?$/.exec(said) ?? []
+  return n ? Number(n) : Object.hasOwn(NUMBER_WORDS, said) ? NUMBER_WORDS[said]! : null
+}
 /** Without a plural. */
 export const single = (said: readonly string[]) => said.map((t) => (t.length > 3 && /[a-z]s$/.test(t) && !/(ss|is|us|sis)$/.test(t) && !hasDigit(t) ? t.slice(0, -1) : t))
 

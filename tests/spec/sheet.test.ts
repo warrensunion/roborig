@@ -57,6 +57,18 @@ describe('CSV', () => {
   })
 })
 
+it('leaves out a row that’s crossed out in Excel', () => {
+  const cell = (at: string, text: string, style: number) => `<c r="${at}" t="str" s="${style}"><v>${text}</v></c>`
+  const files = {
+    'xl/workbook.xml': '<workbook><sheets><sheet name="Parts" r:id="r1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="r1" Target="worksheets/s.xml"/></Relationships>',
+    'xl/styles.xml': '<styleSheet><fonts count="3"><font><sz val="11"/></font><font><strike/></font><font><strike val="0"/></font></fonts><cellStyleXfs><xf fontId="1"/></cellStyleXfs><cellXfs><xf fontId="0"/><xf fontId="1"/><xf fontId="2"/></cellXfs></styleSheet>',
+    'xl/worksheets/s.xml': `<sheetData><row>${cell('A1', 'Ref', 0)}${cell('B1', 'Part', 0)}</row><row>${cell('A2', 'S1', 1)}${cell('B2', 'HC-SR04', 1)}</row><row>${cell('A3', 'U1', 2)}${cell('B3', 'Arduino Uno', 2)}</row></sheetData>`,
+  }
+  const { rows } = draftFrom(null, readXlsx(zipSync(Object.fromEntries(Object.entries(files).map(([name, xml]) => [name, strToU8(xml)])))))
+  expect(rows.map((r) => [r.kind, r.text])).toEqual([['lost', 'S1 | HC-SR04'], ['part', 'U1 | Arduino Uno']])
+})
+
 describe('a workbook saved by Excel itself', () => {
   it('comes in with every part, place and wire', () => {
     const plan = settle(draftFrom(null, readXlsx(new Uint8Array(readFileSync('tests/spec/wall-stopper.xlsx')))), LIBRARY, [])

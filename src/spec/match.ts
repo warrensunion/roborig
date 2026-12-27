@@ -3,7 +3,7 @@
 import type { PartLibrary } from '../core/assembly.ts'
 import type { PartFile } from '../core/format.ts'
 import { FILLER, NAMES } from './names.ts'
-import { apart, find, hasDigit, single, tokens, without } from './words.ts'
+import { apart, find, hasDigit, listOf, NUMBER_WORDS, single, tokens, without } from './words.ts'
 
 export interface Match {
   /** `ok` is the part's own name, `check` is a good guess, and with `ask` there's no telling. */
@@ -16,6 +16,8 @@ export interface Match {
   any: boolean
   /** How many of them the words say there are. */
   count: number
+  /** Whether they say there's more than one, and not how many: "TT motors". */
+  many: boolean
 }
 
 const namesOf = (p: PartFile) => ({ also: [], ...(Object.hasOwn(NAMES, p.id) ? NAMES[p.id]! : { same: [], loose: [] }) })
@@ -36,8 +38,14 @@ const isSmall = (t: string) => /^\d{1,2}$/.test(t) && Number(t) <= 20
 const elsewhere = once((p) => new Set(Object.entries(NAMES).filter(([id]) => id !== p.id).flatMap(([, n]) => [...n.same, ...n.loose]).flatMap((n) => single(tokens(n)))))
 const known = once((p) => {
   const own = [p.name, p.id, p.category, ...namesOf(p).same, ...namesOf(p).loose, ...namesOf(p).also].flatMap(tokens).filter((t) => !isSmall(t))
-  return new Set([...own, ...tokens(p.summary).filter((t) => !hasDigit(t) && !elsewhere(p).has(single([t])[0]!))].flatMap((t) => [t, ...single([t])]))
+  return new Set([...own, ...tokens(p.summary).filter((t) => !hasDigit(t) && !MEANT.has(t) && !elsewhere(p).has(single([t])[0]!))].flatMap((t) => [t, ...single([t])]))
 })
+/** Words that mean something in a spec, even if a part's own summary has them in it. */
+const MEANT = new Set([...Object.keys(NUMBER_WORDS).filter((w) => w !== 'one'), 'no', 'not', 'without', 'each', 'all', 'half', 'older', 'same', 'new'])
+/** What one of them is called: "motor", out of "yellow TT motor". */
+const heads = once((p) => new Set([...namesOf(p).same, ...namesOf(p).loose].map((n) => single(tokens(n)).at(-1)!)))
+/** Whether these words are about more than one of a part. A battery pack has batteries in it anyway. */
+export const isMany = (says: string, part: PartFile): boolean => part.category !== 'power' && tokens(says).some((t) => single([t])[0] !== t && heads(part).has(single([t])[0]!))
 const everyName = once((p) => new Set([...sameNames(p), ...[...namesOf(p).loose, ...namesOf(p).also].map(tokens)].map((n) => single(n).join(''))))
 /** What it goes by, without what its summary happens to mention. */
 const goesBy = once((p) => new Set([p.name, ...namesOf(p).same, ...namesOf(p).loose].flatMap((n) => single(tokens(n)))))
@@ -71,15 +79,14 @@ function named(said: readonly string[], names: readonly string[][], part: PartFi
 }
 
 const COUNT = [/^\s*(\d{1,2})\s*(?:x|×|pcs|off)\s+/i, /^\s*(\d{1,2})\s+(?!(?:v|volts?|mm|cm|in|inch|a|amps?|ma|mah|ah|g|kg|w|watts?|rpm|ohms?|teeth)\b)(?=[a-z])/i, /\s*[(,]?\s*(?:x|×|qty:?)\s*(\d{1,2})\s*\)?\s*$/i, /\s*\(\s*(\d{1,2})\s*x?\s*\)\s*$/i] as const
-const WORDS: Record<string, number> = { two: 2, pair: 2, three: 3, four: 4 }
 
 function counted(says: string): { rest: string; count: number } | null {
   for (const how of COUNT) {
     const n = Number(how.exec(says)?.[1])
     if (n >= 1 && n <= 20) return { rest: says.replace(how, ''), count: n }
   }
-  const word = /^\s*(?:a\s+)?(two|pair|three|four)\s+(?:of\s+)?/i.exec(says)
-  return word ? { rest: says.slice(word[0].length), count: WORDS[word[1]!.toLowerCase()]! } : null
+  const word = /^\s*(?:a\s+)?(both|two|pair|three|four|five|six)\s+(?:of\s+)?/i.exec(says)
+  return word ? { rest: says.slice(word[0].length), count: NUMBER_WORDS[word[1]!.toLowerCase()]! } : null
 }
 
 const JOINED = /\s+(?:with|and|plus|\+|&|including|incl\.?)\s+/i
@@ -89,13 +96,40 @@ function namesAnother(text: string, not: PartFile, library: PartLibrary): boolea
   return [...library.values()].some((p) => p.category !== not.category && [...sameNames(p), ...namesOf(p).loose.map(tokens)].some((n) => find(said, single(n)) && !isNameOf(n, not)))
 }
 
-export function matchPart(says: string, library: PartLibrary): Match {
+/** "2 x 18650, no cells". What comes after the "no" isn't there, and that can be the part itself. */
+const WITHOUT = /(?:^|(?<=[\s,;(]))(?:no|not|without|excluding|excl\.?)\s[^,;()]+/gi
+
+export function matchPart(written: string, library: PartLibrary): Match {
+  const says = written.replace(/\s+/g, ' ').replace(/\b(part|model|item|type|cat) no\b\.?:?/gi, '$1').trim()
+  const no = (says.match(WITHOUT) ?? []).map((s) => s.trim())
+  if (!no.length) return matchThere(says, library)
+  const but = matchThere(says.replace(WITHOUT, ''), library)
+  if (but.part) return { ...but, state: 'check', note: `${but.note ?? `Read as the ${but.part.name}.`} Nothing was done with ${listOf(no.map((n) => `“${n}”`))}.` }
+  const its = matchThere(no[0]!.replace(/^\S+\s/, ''), library)
+  return { ...its, state: 'ask', part: null, note: `The spec says “${no[0]}”.`, others: [...new Set([...(its.part ? [its.part] : []), ...its.others])], any: false }
+}
+
+function matchThere(says: string, library: PartLibrary): Match {
   // "TT motor with 63 mm wheel" is two parts on one line, and a line is only ever one of them.
   const joined = JOINED.exec(says)
   if (joined) {
-    const [first, more] = [matchPart(says.slice(0, joined.index), library), says.slice(joined.index + joined[0].length).trim()]
-    if (first.part && namesAnother(more, first.part, library)) return { ...first, state: 'check', note: `Read as the ${first.part.name}. Nothing was done with “${more}”, so give that a line of its own.` }
+    const [first, more] = [matchThere(says.slice(0, joined.index), library), says.slice(joined.index + joined[0].length).trim()]
+    if (first.part && namesAnother(more, first.part, library)) return onlyFirst(first, more)
   }
+  // After a comma it's mostly more about the same part, so what's there has to be a whole other one.
+  const [one, ...others] = says.split(/\s*[,;]\s*|\s+\/\s+/)
+  const first = others.length ? matchThere(one!, library) : null
+  const more = first?.part && others.slice(0, 8).find((o) => {
+    const { part } = /^(for|fits?|from|on)\b/i.test(o) ? { part: null } : matchWords(o, library)
+    return part && part.category !== first.part!.category && !isNameOf(tokens(o), first.part!)
+  })
+  if (more) return onlyFirst(first!, more)
+  const whole = matchCount(says, library)
+  return { ...whole, many: !!whole.part && whole.count === 1 && !counted(says) && isMany(says, whole.part) }
+}
+const onlyFirst = (first: Match, more: string): Match => ({ ...first, state: 'check', note: `Read as the ${first.part!.name}. Nothing was done with “${more}”, so give that a line of its own.` })
+
+function matchCount(says: string, library: PartLibrary): Match {
   const whole = matchWords(says, library)
   const several = counted(says)
   if (whole.state === 'ok' || !several) return whole
@@ -107,7 +141,7 @@ export function matchPart(says: string, library: PartLibrary): Match {
 function matchWords(says: string, library: PartLibrary): Match {
   const said = single(tokens(says))
   const parts = [...library.values()]
-  const answer = (state: Match['state'], part: PartFile | null, note: string | null, others: PartFile[] = [], any = false): Match => ({ state, part, note, others, any, count: 1 })
+  const answer = (state: Match['state'], part: PartFile | null, note: string | null, others: PartFile[] = [], any = false): Match => ({ state, part, note, others, any, count: 1, many: false })
   const near = nearest(said, parts)
 
   const exactly = (look: Look) => parts.flatMap((part) => {
@@ -156,6 +190,16 @@ const WAYS: [string[], RegExp][] = [
 ]
 /** Leads are sold in these colours, but not always. */
 const LEADS: [string[], RegExp][] = [[['black', 'brown'], /^(GND|-|M-)$/], [['red'], /^(\+|V\+|M\+)$/], [['orange', 'yellow', 'white'], /^SIG$/]]
+
+/** Whether some of these words could mean this pin, when a person says it's the one: "brain D5" is D5, whatever the brain is. */
+export function couldMean(says: string, pin: string, part: PartFile): boolean {
+  const words = says.trim().split(/\s+/).slice(0, 12)
+  const only = { ...part, pins: part.pins.filter((p) => p.id === pin), ties: [] }
+  return words.some((_, from) => words.slice(from).some((_, more) => {
+    const some = words.slice(from, from + more + 1).join(' ')
+    return matchPin(some, only).pin !== null || (pin === 'VM' && SUPPLY.includes(some.toLowerCase()))
+  }))
+}
 
 /** Which pin these words mean. `free` says whether nothing is on it yet, to share out pins that are joined inside the part. */
 export function matchPin(says: string, part: PartFile, free: (pin: string) => boolean = () => true): PinMatch {

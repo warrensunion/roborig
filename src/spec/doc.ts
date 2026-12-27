@@ -20,16 +20,18 @@ export function readDocx(bytes: Uint8Array): string {
   }
   if (!file) throw new Problem(NOT_WORD)
   const lines: string[] = []
-  let [line, style, reading, depth] = ['', '', false, 0]
+  let [line, style, reading, crossed, depth] = ['', '', false, false, 0]
   let cells: string[] = []
   const walk = tags(new TextDecoder().decode(file), (text) => {
-    if (reading) line += plain(text)
+    if (reading) line += crossed && text ? `~~${plain(text)}~~` : plain(text)
   })
   for (const tag of walk) {
     const name = /^\/?(?:[\w.-]+:)?([\w.-]+)/.exec(tag)?.[1]
     const [opens, closes] = [tag[0] !== '/' && !tag.endsWith('/'), tag[0] === '/']
     reading = name === 't' && opens
-    if (name === 'tab' && line) line += '\t'
+    if (name === 'r' && opens) crossed = false
+    else if (name === 'strike' || name === 'dstrike') crossed = !/^(0|false|off|none)$/.test(attributesOf(tag).get('val') ?? '')
+    else if (name === 'tab' && line) line += '\t'
     else if (name === 'br' || name === 'cr') line += depth ? ' ' : '\n'
     else if (name === 'pStyle') style = attributesOf(tag).get('val') ?? ''
     else if (name === 'p' && opens && !depth) [line, style] = ['', '']

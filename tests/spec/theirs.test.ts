@@ -89,7 +89,6 @@ describe('by someone who hadn’t', () => {
     expect(look.filter((f) => f.kind === 'place').map((f) => [f.note, f.unlike])).toEqual([
       ['Nothing was done with “Supports rear end”.', false],
       ['Nothing was done with “so motor pins face the motors”.', false],
-      ['Nothing was done with “top”.', false],
     ])
   })
   it('comes in from a README, once the lines written as sentences are answered', () => {

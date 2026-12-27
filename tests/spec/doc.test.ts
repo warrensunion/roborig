@@ -29,6 +29,12 @@ describe('a document saved by Word itself', () => {
   it('leaves out words that were deleted with changes tracked', () => {
     expect(readDocx(word('<w:p><w:r><w:t>uno: </w:t></w:r><w:del><w:r><w:delText>Mega</w:delText></w:r></w:del><w:ins><w:r><w:t>Arduino &amp; Uno</w:t></w:r></w:ins></w:p>'))).toBe('uno: Arduino & Uno')
   })
+  it('leaves out words that are crossed out, and says so', () => {
+    const run = (text: string, how = '') => `<w:r><w:rPr>${how}</w:rPr><w:t>${text}</w:t></w:r>`
+    const text = readDocx(word(`<w:p>${run('sensor: ', '<w:strike/>')}${run('HC-SR04', '<w:strike w:val="1"/>')}</w:p><w:p>${run('uno: ')}${run('Nano', '<w:dstrike/>')}${run(' Uno', '<w:strike w:val="0"/>')}</w:p>`))
+    expect(text).toBe('~~sensor: ~~~~HC-SR04~~\nuno: ~~Nano~~ Uno')
+    expect(readLayout(`## Parts\n${text}`).rows.map((r) => [r.kind, r.kind === 'part' ? r.says : r.text])).toEqual([['lost', 'sensor: HC-SR04'], ['part', 'Uno']])
+  })
   it('turns down what isn’t one, or is far too big once unpacked', () => {
     expect(() => readDocx(strToU8('hello'))).toThrow('Word')
     expect(() => readDocx(zipSync({ 'xl/workbook.xml': strToU8('<a/>') }))).toThrow('Word')

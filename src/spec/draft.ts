@@ -33,8 +33,10 @@ export const MOST = { characters: 400_000, line: 600, rows: 1500, parts: 120 }
 /** A row as a reader makes it. Its number comes when they're all together, and it only has an aside if there is one. */
 export type NewRow = Row extends infer R ? (R extends Row ? Omit<R, 'id' | 'aside' | 'about'> & { aside?: string | null; about?: string | null } : never) : never
 
+export const tooMuch = () => new Problem('There’s too much in that spec for this page')
+
 export function draftOf(name: string | null, rows: readonly NewRow[], sketch: string | null): Draft {
-  if (rows.length > MOST.rows || rows.filter((r) => r.kind === 'part').length > MOST.parts) throw new Problem('There’s too much in that spec for this page')
+  if (rows.length > MOST.rows || rows.filter((r) => r.kind === 'part').length > MOST.parts) throw tooMuch()
   return { name: name?.trim().slice(0, 60) || null, rows: rows.map((r, i) => ({ ...(r.kind === 'part' ? { about: null } : {}), ...(r.kind === 'part' || r.kind === 'place' || r.kind === 'wire' ? { aside: null } : {}), ...r, id: `r${i + 1}`, text: r.text.slice(0, 300) }) as Row), sketch }
 }
 

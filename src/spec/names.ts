@@ -39,4 +39,4 @@ export const SIDES: Readonly<Record<string, Readonly<Record<string, 'ahead' | 'b
 }
 
 /** Words that say nothing about which part it is. */
-export const FILLER = new Set(['a', 'an', 'the', 'and', 'with', 'for', 'of', 'to', 'in', 'from', 'my', 'our', 'one', 'module', 'board', 'part', 'type', 'style', 'pcs', 'pc', 'piece', 'generic', 'standard', 'model', 'version', 'no', 'x', 'dc'])
+export const FILLER = new Set(['a', 'an', 'the', 'and', 'with', 'for', 'of', 'to', 'in', 'from', 'my', 'our', 'one', 'module', 'board', 'part', 'type', 'style', 'pcs', 'pc', 'piece', 'generic', 'standard', 'model', 'version', 'x', 'dc'])
