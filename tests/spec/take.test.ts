@@ -100,3 +100,50 @@ it('a part of their own stays when a file is added', () => {
   expect(session.get().robot.parts['battery-4xaa']).toBeDefined()
   expect(session.get().robot.mounts.find((m) => m.port === 'uno.base')!.offset[0]).toBeCloseTo(-0.03)
 })
+
+describe('a corrected file', () => {
+  const again = (session: Session, was: string, now: string) => take(session, [file('robot.txt', WALL_STOPPER.replace(was, now))], true)
+  const on = (session: Session, instance: string) => session.get().robot.mounts.find((m) => m.port.startsWith(`${instance}.`))?.to
+  it('counts for more than an answer to the old one', () => {
+    const uno = ['uno          chassis deck, 35 mm back', 'uno          on top of the battery'] as const
+    const session = opened(WALL_STOPPER.replace(...uno))
+    takeAnswer(session, 'place uno', 'chassis.underside')
+    expect(on(session, 'uno')).toBe('chassis.underside')
+    again(session, 'nothing', 'nothing')
+    expect(on(session, 'uno')).toBe('chassis.deck')
+    expect(session.get().spec!.answers).toEqual({})
+  })
+  it('leaves an answer alone when that line is the same as it was', () => {
+    const session = opened(WALL_STOPPER.replace('sensor       chassis front', 'sensor       on a mast'))
+    takeAnswer(session, 'place sensor', 'chassis.front')
+    again(session, 'sensor       chassis front', 'sensor       on a mast\n')
+    expect(session.get().spec!.answers).toEqual({ 'place sensor': 'chassis.front' })
+    again(session, 'sensor       chassis front', 'sensor       on the uno')
+    expect(session.get().spec!.answers).toEqual({})
+  })
+})
+
+describe('what they added themselves', () => {
+  const adding = () => {
+    const session = opened(WALL_STOPPER)
+    const { robot } = addPart(session.get().robot, LIBRARY, LIBRARY.get('battery-4xaa')!, { port: 'base', to: 'chassis.deck', offset: [0, 0.03], turn: 0 })
+    session.setRobot({ ...robot, wires: [...robot.wires, { from: 'uno.D10', to: 'uno.D13' }] })
+    return session
+  }
+  const has = (session: Session) => [!!session.get().robot.parts['battery-4xaa'], session.get().robot.wires.some((w) => /D10$/.test(w.from) && /D13$/.test(w.to))]
+  it('stays on a part that only has another name now', () => {
+    for (const [was, now] of [[/(?<!wheel )chassis/g, 'frame'], ['uno', 'brain'], ['left motor', 'port motor']] as const) {
+      const session = adding()
+      expect(take(session, [file('robot.txt', WALL_STOPPER.replaceAll(was, now))], true), now).toBeNull()
+      expect(has(session), now).toEqual([true, true])
+      expect(Object.keys(session.get().robot.parts), now).toHaveLength(11)
+    }
+  })
+  it('is mentioned when what it was on has gone', () => {
+    const session = adding()
+    expect(take(session, [file('robot.txt', WALL_STOPPER.replace('chassis      Two-wheel chassis plate', 'chassis      Laser-cut plywood'))], true)).toBe('What you’d added yourself went with the parts it was on: 4 x AA battery pack and 1 wire. Undo brings them back.')
+    session.undo()
+    expect(has(session)).toEqual([true, true])
+    expect(takeAnswer(session, 'part uno', '')).toBe('What you’d added yourself went with the parts it was on: 1 wire. Undo brings them back.')
+  })
+})

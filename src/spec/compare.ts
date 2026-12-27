@@ -1,6 +1,6 @@
 // Holds a robot up against its spec: which lines are on it, which were changed by hand, and how to put one back.
 import { nameOf, posesOf } from '../cad/import/mount.ts'
-import { boardOf, instanceOf, takenBy, type Wire } from '../app/build/robot.ts'
+import { boardOf, instanceOf, portOf, takenBy, type Wire } from '../app/build/robot.ts'
 import { assemble, type PartLibrary } from '../core/assembly.ts'
 import type { RobotFile } from '../core/format.ts'
 import type { Finding, Plan } from './settle.ts'
@@ -84,11 +84,54 @@ function whole(robot: RobotFile): RobotFile {
   }
 }
 
+/** Parts of the spec that only have a new name: gone from one and new in the other, with nothing else they could be. */
+function renamed(now: RobotFile, was: RobotFile, next: RobotFile): ReadonlyMap<string, string> {
+  const names = new Map<string, string>()
+  const gone = Object.keys(was.parts).filter((i) => !next.parts[i])
+  const fresh = Object.keys(next.parts).filter((i) => !was.parts[i] && !now.parts[i])
+  const on = (robot: RobotFile, i: string) => ((m) => (m ? `${names.get(instanceOf(m.to)) ?? instanceOf(m.to)}.${portOf(m.to)}` : null))(mountOf(robot, i))
+  const left = (i: string) => fresh.filter((f) => next.parts[f]!.part === was.parts[i]!.part && ![...names.values()].includes(f))
+  // The chassis first, because where the motors were goes by its name.
+  for (let more = true; more;) {
+    more = false
+    for (const i of gone) {
+      if (names.has(i)) continue
+      const alike = gone.filter((g) => !names.has(g) && was.parts[g]!.part === was.parts[i]!.part)
+      const same = left(i).filter((f) => alike.length === 1 || on(was, i) === on(next, f))
+      if (same.length !== 1) continue
+      names.set(i, same[0]!)
+      more = true
+    }
+  }
+  return names
+}
+function withNames(robot: RobotFile, names: ReadonlyMap<string, string>): RobotFile {
+  const id = (i: string) => names.get(i) ?? i
+  const ref = (r: string) => `${id(instanceOf(r))}.${portOf(r)}`
+  const keys = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).map(([i, v]) => [id(i), v]))
+  return {
+    ...robot, root: id(robot.root), parts: keys(robot.parts), firmware: keys(robot.firmware),
+    mounts: robot.mounts.map((m) => ({ ...m, port: ref(m.port), to: ref(m.to) })), wires: robot.wires.map((w) => ({ ...w, from: ref(w.from), to: ref(w.to) })),
+  }
+}
+
+/** What a person had added that isn't there any more, by its name before. */
+export function wentWith(robot: RobotFile, was: RobotFile, next: RobotFile, brought: RobotFile): { parts: string[]; wires: number } {
+  const names = renamed(robot, was, next)
+  const [kept, theirs] = [new Set(brought.wires.map(keyOf)), new Set(was.wires.map(keyOf))]
+  return {
+    parts: Object.keys(robot.parts).filter((i) => !was.parts[i] && !brought.parts[i]),
+    wires: robot.wires.filter((w) => !theirs.has(keyOf(w)) && !kept.has(keyOf(withNames({ ...robot, wires: [w] }, names).wires[0]!))).length,
+  }
+}
+
 /**
  * Brings the robot up to date after an answer. Only what the answer changed is changed: anything done by hand since stays
  * as it is, and keeps its place if the answer would put something else there. `was` is what the spec came to before.
  */
-export function bring(now: RobotFile, was: RobotFile, next: RobotFile, library: PartLibrary): RobotFile {
+export function bring(robot: RobotFile, before: RobotFile, next: RobotFile, library: PartLibrary): RobotFile {
+  const names = renamed(robot, before, next)
+  const [now, was] = [robot, before].map((r) => withNames(r, names)) as [RobotFile, RobotFile]
   const merged = <T>(mine: Map<string, T>, old: Map<string, T>, fresh: Map<string, T>): T[] => [...new Set([...mine.keys(), ...fresh.keys()])].flatMap((k) => {
     const [a, b, c] = [mine.get(k), old.get(k), fresh.get(k)]
     const take = same(b, c) || !same(a, b) ? a : c
@@ -115,9 +158,9 @@ export function bring(now: RobotFile, was: RobotFile, next: RobotFile, library: 
     const free = [m, mine.get(instanceOf(m.port))].find((x) => x && all.parts[instanceOf(x.to)] && !takenBy(all, library, x.to) && !takenBy(all, library, x.port))
     if (free) all.mounts.push(free)
   }
-  const robot = whole(all)
-  assemble(robot, library)
-  return robot
+  const brought = whole(all)
+  assemble(brought, library)
+  return brought
 }
 
 /** Makes one line of the spec true again. Throws in plain words if something by hand is in its way. */

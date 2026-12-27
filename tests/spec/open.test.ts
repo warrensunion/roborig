@@ -5,7 +5,7 @@ import { TaskFile } from '../../src/core/format.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { askClaude, readFile, readText } from '../../src/spec/open.ts'
 import { EXAMPLE } from '../../src/spec/guide.ts'
-import { planFor, SpecFile, withSource, type Source } from '../../src/spec/spec.ts'
+import { planFor, SpecFile, withSources, type Source } from '../../src/spec/spec.ts'
 import { ORIGINAL, shape, WALL_STOPPER } from './words.ts'
 
 const bytes = (name: string) => new Uint8Array(readFileSync(`tests/spec/${name}`))
@@ -63,14 +63,23 @@ describe('a spec in several files', () => {
     expect(shape(built(parts, wires).robot)).toEqual(shape(ORIGINAL))
   })
   it('takes a newer copy of a file in place of the old one, and keeps only the answers that still mean something', () => {
-    const spec = { ...withSource(withSource(null, parts), wires), answers: { 'part uno': 'uno-r3', 'from r12': 'uno.D3' } }
-    const next = withSource(spec, source('wires.txt', '## Wiring\nuno 5V   sensor VCC\n'))
+    const spec = { ...withSources(null, [parts, wires], LIBRARY, []), answers: { 'part uno': 'uno-r3', 'from r20': 'uno.D3', 'place caster': 'chassis.deck' } }
+    const next = withSources(spec, [source('wires.txt', '## Wiring\nuno 5V   sensor VCC\n')], LIBRARY, [])
     expect(next.sources.map((s) => s.file)).toEqual(['parts.txt', 'wires.txt'])
-    expect(next.answers).toEqual({ 'part uno': 'uno-r3' })
+    expect(next.answers).toEqual({ 'part uno': 'uno-r3', 'place caster': 'chassis.deck' })
     expect(built(...next.sources).robot.wires).toHaveLength(1)
   })
+  it('keeps two files that only share a name', () => {
+    const named = (s: Source) => ({ ...s, file: 'Sheet1.csv' })
+    const both = withSources(null, [named(parts), named(wires)], LIBRARY, [])
+    expect(both.sources.map((s) => s.file)).toEqual(['Sheet1.csv', 'Sheet1.csv (2)'])
+    expect(shape(built(...both.sources).robot)).toEqual(shape(ORIGINAL))
+    const again = withSources(both, [{ ...source('wires.txt', '## Wiring\nuno 5V   sensor VCC\n'), file: 'Sheet1.csv' }], LIBRARY, [])
+    expect(again.sources.map((s) => s.file)).toEqual(['Sheet1.csv', 'Sheet1.csv (2)'])
+    expect(built(...again.sources).robot.wires).toHaveLength(1)
+  })
   it('is the same after being kept in the browser', () => {
-    const spec = withSource(withSource(null, parts), wires)
+    const spec = withSources(null, [parts, wires], LIBRARY, [])
     expect(SpecFile.parse(JSON.parse(JSON.stringify(spec)))).toEqual(spec)
   })
 })

@@ -80,7 +80,7 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
 
   const answer = (key: string, value: string, piece: number | null, name: string) => {
     if (busy) return
-    if (!value.startsWith(MAKE)) return void tried('Working…', () => takeAnswer(session, key, value))
+    if (!value.startsWith(MAKE)) return void tried('Working…', () => setNote(about(takeAnswer(session, key, value))))
     void tried(`Making ${the(name)}…`, async () => {
       const { spec: from, library } = session.get()
       const cad = from?.sources.find((s) => s.kind === 'cad')
@@ -90,7 +90,7 @@ export default function SpecPanel({ session, state, build, scene, open, onSketch
       const { part } = await makeFrom(cad.file, piece, stand, name, value.slice(MAKE.length) as Material, library)
       if (session.get().example.id !== id) throw new Error(`You opened another robot while ${the(name)} was being made, so it wasn’t kept`)
       session.addPart(part)
-      takeAnswer(session, key, part.id, library)
+      setNote(about(takeAnswer(session, key, part.id, library)))
     })
   }
 

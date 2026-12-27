@@ -7,7 +7,7 @@ import { readLayout } from '../../src/spec/layout.ts'
 import { matchPart, matchPin } from '../../src/spec/match.ts'
 import { settle, type Answers } from '../../src/spec/settle.ts'
 import { draftFrom, readCsv } from '../../src/spec/sheet.ts'
-import { planFor, withSource, type Source } from '../../src/spec/spec.ts'
+import { planFor, withSources, type Source } from '../../src/spec/spec.ts'
 import { WALL_STOPPER } from './words.ts'
 
 const TASKS = ['open-floor', 'stop-before-wall'].map((id) => TaskFile.parse(JSON.parse(readFileSync(`tasks/${id}.json`, 'utf8'))))
@@ -144,10 +144,10 @@ describe('a pin', () => {
 
 it('an answer about a line without a name goes when the lines do', () => {
   const csv = (driver: string): Source => ({ kind: 'written', file: 'bom.csv', draft: draftFrom(null, [{ name: null, rows: readCsv(`Part,Mounted on\nTwo-wheel chassis,base\n${driver},chassis deck`) }]) })
-  const first = withSource(null, csv('TB6621 driver'))
+  const first = withSources(null, [csv('TB6621 driver')], LIBRARY, TASKS)
   const asked = planFor(first.sources, LIBRARY, TASKS, {}).plan.findings.find((f) => f.state === 'ask')!
   const answered = { ...first, answers: { [asked.question!.key]: 'tb6612fng' } }
   expect(kinds(planFor(answered.sources, LIBRARY, TASKS, answered.answers).plan)).toContain('tb6612fng')
-  const fixed = withSource(answered, csv('L298N motor driver'))
+  const fixed = withSources(answered, [csv('L298N motor driver')], LIBRARY, TASKS)
   expect(kinds(planFor(fixed.sources, LIBRARY, TASKS, fixed.answers).plan)).not.toContain('tb6612fng')
 })
