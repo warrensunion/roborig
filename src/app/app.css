@@ -177,14 +177,17 @@ a { color: var(--mat); text-underline-offset: 2px; }
   .part-card { left: 14px; width: auto; top: auto; bottom: 14px; max-height: 60%; }
 }
 /* The example names no longer fit beside the title, so they get their own line. */
+/* Six tabs only just fit beside the bench on a small laptop, and on a phone. */
+@media (max-width: 520px), (900px < width <= 1360px) {
+  .tabs { padding: 8px 8px 0; gap: 0; }
+  .tabs button { flex: 1 1 auto; padding: 0 6px; }
+}
 @media (max-width: 520px) {
   .masthead { flex-wrap: wrap; row-gap: 8px; }
   .masthead nav { order: 1; flex: 1 1 200px; margin-left: -6px; }
   /* As wide as the card, or it would run off the side. */
   .mine { position: static; }
   .mine ul { top: 44px; right: 8px; left: 8px; min-width: 0; }
-  .tabs { padding: 8px 8px 0; gap: 0; }
-  .tabs button { flex: 1 1 auto; padding: 0 6px; }
   .masthead > .over { order: 2; }
   /* Wide and short, so the robot still shows under it. */
   .goals { top: 92px; left: 10px; width: calc(100% - 20px); }
