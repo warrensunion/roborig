@@ -147,3 +147,69 @@ describe('what they added themselves', () => {
     expect(takeAnswer(session, 'part uno', '')).toBe('What you’d added yourself went with the parts it was on: 1 wire. Undo brings them back.')
   })
 })
+
+describe('a corrected file, once more', () => {
+  it('keeps each answer with its own wire, wherever that is now', () => {
+    const two = WALL_STOPPER.replace('battery -       driver GND\n', '').replace('driver VM', 'driver +').replace('driver VCC', 'driver +')
+    const session = opened(two)
+    const ids = session.get().spec!.sources.flatMap((s) => (s.kind === 'written' ? s.draft.rows.filter((r) => r.kind === 'wire' && r.to === 'driver +').map((r) => r.id) : []))
+    takeAnswer(session, `to ${ids[0]}`, 'VM')
+    takeAnswer(session, `to ${ids[1]}`, 'VCC')
+    const joins = () => session.get().robot.wires.filter((w) => /driver\.V/.test(w.to)).map((w) => `${w.from} ${w.to}`).sort()
+    expect(joins()).toEqual(['battery.+ driver.VM', 'uno.5V driver.VCC'])
+    for (const text of [two.replace('## Wiring\n', '## Wiring\nbattery -       driver GND\n'), two.replace(/battery \+ +uno VIN\n/, '')]) {
+      take(session, [file('robot.txt', text)], true)
+      expect(joins()).toEqual(['battery.+ driver.VM', 'uno.5V driver.VCC'])
+      expect(Object.keys(session.get().spec!.answers)).toHaveLength(2)
+    }
+    // Only one of the two is left, so the other's answer goes.
+    take(session, [file('robot.txt', two.replace(/uno 5V +driver \+\n/, ''))], true)
+    expect(joins()).toEqual(['battery.+ driver.VM'])
+    expect(Object.values(session.get().spec!.answers)).toEqual(['VM'])
+  })
+  it('takes the place of every file with its name that it has the lines of', () => {
+    const at = WALL_STOPPER.indexOf('## Wiring')
+    const session = opened(WALL_STOPPER.slice(0, at))
+    take(session, [file('robot.txt', WALL_STOPPER.slice(at))], true)
+    expect(session.get().spec!.sources).toHaveLength(2)
+    take(session, [file('robot.txt', WALL_STOPPER.replace('uno D5', 'uno D3'))], true)
+    expect(session.get().spec!.sources.map((s) => s.file)).toEqual(['robot.txt'])
+    expect(session.get().robot.wires.filter((w) => w.to === 'driver.PWMA').map((w) => w.from)).toEqual(['uno.D3'])
+  })
+  it('knows a file whose own name ends in a number', () => {
+    const session = opened(WALL_STOPPER)
+    for (let n = 0; n < 2; n++) take(session, [file('robot (2)', '## Wiring\nuno D3  sensor TRIG\n')], true)
+    expect(session.get().spec!.sources.map((s) => s.file)).toEqual(['robot.txt', 'robot (2)'])
+  })
+  it('is one step to undo, with its sketch', () => {
+    const session = opened(WALL_STOPPER, file('robot.ino', SKETCH(3)))
+    const { robot } = addPart(session.get().robot, LIBRARY, LIBRARY.get('battery-4xaa')!, { port: 'base', to: 'chassis.deck', offset: [0, 0.03], turn: 0 })
+    session.setRobot(robot)
+    const note = take(session, [file('robot.txt', WALL_STOPPER.replace('chassis      Two-wheel chassis plate', 'chassis      Laser-cut plywood')), file('robot.ino', SKETCH(5))], true)
+    expect(note).toContain('Undo brings them back.')
+    expect(session.get().sketch).toBe(SKETCH(5))
+    session.undo()
+    expect(session.get().robot).toEqual(robot)
+    expect(session.get().sketch).toBe(SKETCH(3))
+    session.redo()
+    expect(session.get().sketch).toBe(SKETCH(5))
+    expect(session.get().robot.parts['battery-4xaa']).toBeUndefined()
+  })
+})
+
+it('leaves what they added where it was when parts are numbered again', () => {
+  const numbered = (l: string, r: string) => WALL_STOPPER.replace(/(left|right) wheel.*\n/g, '').replaceAll('left motor', l).replaceAll('right motor', r)
+  const session = opened(numbered('motor 1', 'motor 2'))
+  const outer = [['motor1', 'shaftLeft'], ['motor2', 'shaftRight']] as const
+  let { robot } = session.get()
+  const wheel = LIBRARY.get('wheel-tt')!
+  for (const [motor, shaft] of outer) ({ robot } = addPart(robot, LIBRARY, wheel, { port: 'hub', to: `${motor}.${shaft}`, offset: [0, 0], turn: 0 }))
+  session.setRobot(robot)
+  const seen = () => session.get().robot.mounts.filter((m) => m.port.startsWith('wheel')).map((m) => m.to).sort()
+  const was = seen()
+  expect(was).toEqual(outer.map(([m, s]) => `${m}.${s}`))
+  for (const [l, r, want] of [['motor 0', 'motor 1', ['motor0.shaftLeft', 'motor1.shaftRight']], ['motor 2', 'motor 1', ['motor1.shaftRight', 'motor2.shaftLeft']]] as const) {
+    expect(take(session, [file('robot.txt', numbered(l, r))], true)).toBeNull()
+    expect(seen()).toEqual([...want])
+  }
+})

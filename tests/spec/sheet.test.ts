@@ -69,6 +69,17 @@ it('leaves out a row that’s crossed out in Excel', () => {
   expect(rows.map((r) => [r.kind, r.text])).toEqual([['lost', 'S1 | HC-SR04'], ['part', 'U1 | Arduino Uno']])
 })
 
+it('leaves out words that are crossed out inside a cell', () => {
+  const files = {
+    'xl/workbook.xml': '<workbook><sheets><sheet name="Parts" r:id="r1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="r1" Target="worksheets/s.xml"/></Relationships>',
+    'xl/sharedStrings.xml': '<sst><si><t>Ref</t></si><si><t>Part</t></si><si><t>U1</t></si><si><r><rPr><strike/></rPr><t xml:space="preserve">Arduino Nano </t></r><r><rPr><b/></rPr><t>Arduino Uno</t></r></si><si><t>S1</t></si><si><r><rPr><strike/></rPr><t>HC-SR04</t></r></si></sst>',
+    'xl/worksheets/s.xml': `<sheetData>${[[0, 1], [2, 3], [4, 5]].map((row) => `<row>${row.map((n) => `<c t="s"><v>${n}</v></c>`).join('')}</row>`).join('')}</sheetData>`,
+  }
+  const { rows } = draftFrom(null, readXlsx(zipSync(Object.fromEntries(Object.entries(files).map(([name, xml]) => [name, strToU8(xml)])))))
+  expect(rows.map((r) => [r.kind, r.kind === 'part' ? r.says : r.kind === 'lost' ? r.why : ''])).toEqual([['part', 'Arduino Uno'], ['lost', 'It’s crossed out.']])
+})
+
 describe('a workbook saved by Excel itself', () => {
   it('comes in with every part, place and wire', () => {
     const plan = settle(draftFrom(null, readXlsx(new Uint8Array(readFileSync('tests/spec/wall-stopper.xlsx')))), LIBRARY, [])

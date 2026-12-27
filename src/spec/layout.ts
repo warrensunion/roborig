@@ -4,7 +4,7 @@ import { Problem } from '../cad/problem.ts'
 import { draftOf, MOST, tooMuch, type Draft, type NewRow } from './draft.ts'
 import { rowsFrom, sectionOf, type Section } from './table.ts'
 import { onlyGroups, saysWhere, underTitle } from './where.ts'
-import { changesIt, COLORS, colorOf, CROSSED, single, squeeze, tokens, uncrossed } from './words.ts'
+import { changesIt, COLORS, colorOf, CROSSED, single, squeeze, tokens, uncrossed, uncrossedMarks } from './words.ts'
 
 const tidy = (line: string) => line.replace(/\*\*|__(?=\S)|(?<=\S)__|`/g, '').trim()
 
@@ -35,6 +35,13 @@ function wiresApart(line: string): string[] {
 
 /** A line about wires. Several in a row, or several ends after an arrow, are several wires. */
 export function wiresIn(line: string): { from: string; to: string; color: string | null; under?: string }[] {
+  // "Uno GND: to driver GND and to sensor GND" is one pin joined to each of them.
+  const [, pin, list] = /^(.+?)(?::\s+|\s+)to\s+(.+)$/i.exec(line) ?? []
+  const each = list?.split(/\s*[,;&]\s*(?:and\s+)?|\s+and\s+/) ?? []
+  if (/:\s+to\s/i.test(line) || (each.length > 1 && each.slice(1).every((e) => /^to\s/i.test(e)))) {
+    const ends = each.map((e) => e.replace(/^to\s+/i, ''))
+    if (!joins(pin!) && !ends.some(joins)) return ends.flatMap((e) => wiresIn(`${pin} → ${e}`))
+  }
   // "Left motor: AO1 → +, AO2 → -" is about the left motor all the way along.
   const about = /^([^:]*[^:\d\s]):\s+(.+)$/.exec(line)
   if (about && joins(about[2]!)) return wiresApart(about[2]!).flatMap((e) => wiresIn(e).map((w) => ({ under: about[1]!, ...w })))
@@ -90,6 +97,8 @@ export function readLayout(text: string): Draft {
   let [name, section]: [string | null, Section | null] = [null, null]
   /** The section's own heading, and any smaller one inside it. */
   let [level, under]: [number, string | null] = [0, null]
+  /** How many rows there were at a title that isn't a heading, or null. A gap after its list is the end of it. */
+  let since: number | null = null
   /** Where the last wire came from, for one drawn as a branch of it. */
   let from = ''
   let sketch: string[] | null = null
@@ -103,10 +112,11 @@ export function readLayout(text: string): Draft {
   /** The words the parts are called by. */
   const called = new Set<string>()
   /** A smaller title. It says something about what's under it, or only what kind of things they are, or else it's one more line nobody could use. */
-  const titled = (title: string, at: string, as: string) => {
+  const titled = (title: string, at: string, as: string, heading = false) => {
     under = title
-    const idle = section === 'place' ? !saysWhere(title) && !onlyGroups(title, called) : (section === 'part' || section === 'wire') && changesIt(title)
+    const idle = section === 'place' ? !saysWhere(title, called) && !onlyGroups(title, called) : (section === 'part' || section === 'wire') && changesIt(title)
     if (idle) lost(at, as)
+    since = heading ? null : rows.length
   }
   for (let [i, raw] of lines.entries()) {
     const [at, as] = [`line ${i + 1}`, written[i]!.trim()]
@@ -131,19 +141,23 @@ export function readLayout(text: string): Draft {
       continue
     }
     endTable()
+    if (!raw.trim() && section === 'place' && since !== null && rows.length > since) [under, since] = [null, null]
     if (raw.length > MOST.line) {
       if (section !== 'notes' && section !== 'sketch') lost(at, as)
       continue
     }
     if (section !== 'sketch' && raw.includes('~~')) {
-      const left = uncrossed(raw)
-      if (left !== raw && !/[\p{L}\p{N}]/u.test(left.replace(/^\s*\d+[.)]/, ''))) {
-        if (section !== 'notes') lost(at, as.replaceAll('~~', ''), CROSSED)
+      const [left, all] = [uncrossed(raw), tidy(uncrossedMarks(raw))]
+      // "Caster: ~~ball caster~~" has nothing left to say about the caster.
+      const half = kept(section) && (!!pair(all) || joins(all)) && !pair(tidy(left)) && !joins(tidy(left))
+      if (left !== raw && (half || !/[\p{L}\p{N}]/u.test(left.replace(/^\s*\d+[.)]/, '')))) {
+        if (section !== 'notes') lost(at, uncrossedMarks(as), CROSSED)
         continue
       }
       raw = left
     }
-    const line = tidy(raw.replace(/^\s*(?:[-*•+]|\d+[.)])\s+/, ''))
+    // "+ -> uno VIN" starts with a pin, not a bullet.
+    const line = tidy(raw.replace(/^\s*(?:[-*•+]|\d+[.)])\s+(?!(?:[-–—=]*>|[→⟶➜])\s)/, ''))
     if (!line || /^([-=*_]\s*){3,}$/.test(line) || /^<!--.*-->$/.test(line)) continue
     const heading = /^\s*(#+)\s*(.*?)\s*#*\s*$/.exec(raw)
     const loud = !heading && line === raw.trim() && !lines[i - 1]?.trim() && lines[i + 1]?.trim() ? LOUD.exec(line) : null
@@ -164,7 +178,7 @@ export function readLayout(text: string): Draft {
       const next = sectionOf(title)
       const size = heading?.[1]!.length ?? 2
       if (!next && size === 1 && name === null) name = title.replace(/^(build\s+)?spec\s*[:–-]\s*/i, '')
-      else if (!next && section && size > level) titled(title, at, as)
+      else if (!next && section && size > level) titled(title, at, as, !!heading)
       else {
         section = next ?? kindOf(lines, i + 1) ?? 'other'
         level = size
@@ -174,7 +188,7 @@ export function readLayout(text: string): Draft {
       continue
     }
     // "Power:" is the title of the lines after it.
-    if (kept(section) && /[^:\s]:$/.test(line) && lines[i + 1]?.trim()) {
+    if (kept(section) && /[^:\s]:$/.test(line) && (lines[i + 1]?.trim() || /^\s*[^\s#]/.test(lines[i + 2] ?? ''))) {
       titled(line.slice(0, -1), at, as)
       continue
     }
@@ -184,8 +198,10 @@ export function readLayout(text: string): Draft {
       rows.push({ kind: 'part', at, text: as, ref, says, count: null, piece: null, doubt: null })
     } else if (section === 'place') {
       const said = /^(?:the\s+)?(.+?)\s+((?:on|under|underneath|at|in|to|behind|below|above)\s.+)$/i.exec(line)
-      const [ref, says] = pair(line) ?? (said ? [said[1]!.replace(GOES, ''), said[2]!] : ['', line])
-      if (ref) rows.push({ kind: 'place', at, text: as, ref, says: underTitle(under, says), exact: null })
+      // Under "At the front", a part's name is all there is to say.
+      const alone = under && saysWhere(under, called) && single(tokens(line)).every((w) => called.has(w))
+      const [ref, says] = pair(line) ?? (said ? [said[1]!.replace(GOES, ''), said[2]!] : alone ? [line, ''] : ['', line])
+      if (ref) rows.push({ kind: 'place', at, text: as, ref, says: underTitle(under, says, called), exact: null })
       else lost(at, as)
     } else if (section === 'wire') {
       const [aside] = /(?<=\S)\s+\([^()]*\)$/.exec(line) ?? []

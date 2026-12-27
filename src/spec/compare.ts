@@ -84,25 +84,40 @@ function whole(robot: RobotFile): RobotFile {
   }
 }
 
-/** Parts of the spec that only have a new name: gone from one and new in the other, with nothing else they could be. */
+/**
+ * What the spec's parts are called now. One that's the same part in the same place is the same one, whatever its name, so what's on
+ * it stays put when motors 1 and 2 become 0 and 1. After that it goes by name, and last by being the only one it could be.
+ */
 function renamed(now: RobotFile, was: RobotFile, next: RobotFile): ReadonlyMap<string, string> {
   const names = new Map<string, string>()
-  const gone = Object.keys(was.parts).filter((i) => !next.parts[i])
-  const fresh = Object.keys(next.parts).filter((i) => !was.parts[i] && !now.parts[i])
-  const on = (robot: RobotFile, i: string) => ((m) => (m ? `${names.get(instanceOf(m.to)) ?? instanceOf(m.to)}.${portOf(m.to)}` : null))(mountOf(robot, i))
-  const left = (i: string) => fresh.filter((f) => next.parts[f]!.part === was.parts[i]!.part && ![...names.values()].includes(f))
-  // The chassis first, because where the motors were goes by its name.
-  for (let more = true; more;) {
-    more = false
-    for (const i of gone) {
-      if (names.has(i)) continue
-      const alike = gone.filter((g) => !names.has(g) && was.parts[g]!.part === was.parts[i]!.part)
-      const same = left(i).filter((f) => alike.length === 1 || on(was, i) === on(next, f))
-      if (same.length !== 1) continue
-      names.set(i, same[0]!)
-      more = true
-    }
+  const free = new Set(Object.keys(next.parts).filter((i) => was.parts[i] || !now.parts[i]))
+  const left = new Set(Object.keys(was.parts))
+  const [before, after] = [was, next].map((r) => new Map(r.mounts.map((m) => [instanceOf(m.port), m])))
+  const like = (i: string) => (f: string) => next.parts[f]!.part === was.parts[i]!.part
+  /** Whether it's in the same place, once what it's on has its name. */
+  const there = (i: string, exact: boolean) => (f: string) => {
+    const [a, b] = [before!.get(i), after!.get(f)]
+    if (!a || !b) return !a && !b
+    return names.get(instanceOf(a.to)) === instanceOf(b.to) && portOf(a.to) === portOf(b.to) && (!exact || (same(a.offset, b.offset) && a.turn === b.turn))
   }
+  const only = (all: string[]) => (all.length === 1 ? all[0] : undefined)
+  const ways: ((i: string, could: string[]) => string | undefined)[] = [
+    (i, could) => ((at) => (at.includes(i) ? i : only(at)))(could.filter(there(i, true))),
+    (i, could) => could.find((f) => f === i),
+    (i, could) => only(could.filter(there(i, false))),
+    (i, could) => (only([...left].filter((o) => was.parts[o]!.part === was.parts[i]!.part)) ? only(could) : undefined),
+  ]
+  const one = (): boolean => ways.some((way) => [...left].some((i) => {
+    const is = way(i, [...free].filter(like(i)))
+    if (is === undefined) return false
+    names.set(i, is)
+    left.delete(i)
+    return free.delete(is)
+  }))
+  while (one());
+  // One that's gone can't keep a name that something else has now.
+  const taken = new Set(names.values())
+  for (const i of left) if (taken.has(i)) names.set(i, `${i} before`)
   return names
 }
 function withNames(robot: RobotFile, names: ReadonlyMap<string, string>): RobotFile {

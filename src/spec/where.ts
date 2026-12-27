@@ -137,25 +137,32 @@ export const saysAny = (w: Where): boolean => !!(w.moves.length || w.by.length |
 const OPEN = new Set(['tbd', 'tbc', 'todo', 'unknown', 'undecided', 'unsure', 'anywhere', 'wherever', 'any', 'later', 'decide'])
 
 /** What a title such as "Left side" or "Turned 180" says about everything under it, or null if it's about something else. */
-function placeIn(title: string): Where | null {
+function placeIn(title: string, known: ReadonlySet<string>): Where | null {
   const where = readWhere(title)
-  const words = where.words.filter((w) => !JOINING.has(w))
+  // "On top of the frame" can name what they're on. "Left motor" is only its name.
+  const on = /^\W*(?:on|under|underneath|beneath|below|above|atop|at|in|inside|behind)\b/i.test(title)
+  const words = where.words.filter((w) => !JOINING.has(w) && !(on && !levelOf(w) && !sideOf(w) && known.has(w)))
   const ways = new Set<string | number | undefined>(words.map((w) => levelOf(w) || sideOf(w)?.at))
   const both = [[1, -1], [AT.left, AT.right], [AT.ahead, AT.back]].some(([a, b]) => ways.has(a!) && ways.has(b!))
   return saysAny(where) && !where.by.length && !both && !ways.has(undefined) ? where : null
 }
-export const saysWhere = (title: string): boolean => !!placeIn(title)
+export const saysWhere = (title: string, known: ReadonlySet<string>): boolean => !!placeIn(title, known)
 /** What a line says about a place, with what the title over it adds. */
-export function underTitle(title: string | null, says: string): string {
-  const over = title ? placeIn(title) : null
+export function underTitle(title: string | null, says: string, known: ReadonlySet<string> = new Set()): string {
+  const over = title ? placeIn(title, known) : null
   if (!over || isBase(says)) return says
   const own = readWhere(says).words
+  // A line that says it's on another side of things isn't under that title any more.
+  const level = (words: readonly string[]) => words.map(levelOf).find((l) => l)
+  if (level(own) && level(over.words) && level(own) !== level(over.words)) return says
   const said = (w: string) => own.some((o) => o === w || (levelOf(w) ? levelOf(o) === levelOf(w) : !!sideOf(w) && sideOf(o)?.at === sideOf(w)!.at))
   const more = over.moves.length || over.turn !== null || over.facing || over.posed || over.along !== null || over.across !== null
-  return more || !over.words.filter((w) => !JOINING.has(w)).every(said) ? `${title}, ${says}` : says
+  return more || !over.words.filter((w) => !JOINING.has(w)).every(said) ? [title, says].filter(Boolean).join(', ') : says
 }
 /** Whether a title only says what kind of things are under it. `known` has the words the spec calls its parts. */
 export const onlyGroups = (title: string, known: ReadonlySet<string>): boolean =>
   single(tokens(title.replace(/\bsteps?\s+\d+\b/gi, ''))).every((w) => JOINING.has(w) || GROUPS.has(w) || CALLED.has(w) || known.has(w))
-const GROUPS = new Set(['power', 'electronic', 'electrical', 'electric', 'mechanical', 'hardware', 'drive', 'drivetrain', 'train', 'motion', 'logic', 'data', 'control', 'brain', 'sensing', 'structure', 'main', 'other', 'misc', 'everything', 'else', 'rest', 'thing', 'stuff', 'component', 'body', 'step', 'first', 'next', 'last', 'finally', 'where'])
+/** "Attach the motors" is only what to do next. */
+const DOING = ['attach', 'fit', 'add', 'install', 'bolt', 'screw', 'glue', 'tape', 'fix', 'fasten', 'secure', 'connect', 'build', 'assemble', 'prepare', 'now']
+const GROUPS = new Set(['power', 'electronic', 'electrical', 'electric', 'mechanical', 'hardware', 'drive', 'drivetrain', 'train', 'motion', 'logic', 'data', 'control', 'brain', 'sensing', 'structure', 'main', 'other', 'misc', 'everything', 'else', 'rest', 'thing', 'stuff', 'component', 'body', 'step', 'first', 'next', 'last', 'finally', 'where', ...DOING])
 const CALLED = new Set(Object.values(NAMES).flatMap((n) => [...n.same, ...n.loose]).flatMap((n) => single(tokens(n))))

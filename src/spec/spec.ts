@@ -34,12 +34,31 @@ const holds = (s: Source): Set<string> => new Set(s.kind === 'cad' ? ['cad'] : [
 
 /** Puts a file in with the others. A newer copy takes the place of the old one, and there can only be one CAD file. */
 function withSource(sources: readonly Source[], source: Source): Source[] {
-  const named = (s: Source) => s.file.replace(/ \(\d+\)$/, '')
+  const named = (s: Source) => s.file === source.file || s.file.replace(/ \(\d+\)$/, '') === source.file
   const kinds = holds(source)
-  const old = sources.findIndex((s) => (s.kind === 'cad' && source.kind === 'cad') || (named(s) === source.file && [...holds(s)].some((k) => kinds.has(k))))
-  if (old >= 0) return sources.map((s, i) => (i === old ? { ...source, file: s.kind === 'cad' ? source.file : s.file } : s))
-  const alike = sources.filter((s) => named(s) === source.file).length
-  return [...sources, alike ? { ...source, file: `${source.file} (${alike + 1})` } : source]
+  // Sheets that were given one at a time can come back as one file.
+  const old = sources.filter((s) => (s.kind === 'cad' && source.kind === 'cad') || (named(s) && [...holds(s)].some((k) => kinds.has(k))))
+  if (old.length) return sources.flatMap((s) => (s === old[0] ? [{ ...source, file: s.kind === 'cad' ? source.file : s.file }] : old.includes(s) ? [] : [s]))
+  const taken = new Set(sources.map((s) => s.file))
+  let file = source.file
+  for (let n = 2; taken.has(file); n++) file = `${source.file} (${n})`
+  return [...sources, { ...source, file }]
+}
+
+/** Answers about a line with no name of its own go by its number, which changes when lines are added above it. */
+const BY_LINE = /^(from|to|part) (r\d+)$/
+/** The answers that still have the question they were an answer to, under whatever number it has now. */
+function stillAsked(answers: Answers, was: Plan['said'], now: Plan['said']): Answers {
+  const alike = (said: Plan['said'], kind: string, words: string) => Object.keys(said).filter((k) => BY_LINE.exec(k)?.[1] === kind && said[k] === words)
+  return Object.fromEntries(Object.entries(answers).flatMap(([key, value]) => {
+    if (key.startsWith('cad ')) return [[key, value]]
+    const words = was[key]
+    if (words === undefined) return []
+    const kind = BY_LINE.exec(key)?.[1]
+    if (!kind) return now[key] === words ? [[key, value]] : []
+    const [before, after] = [alike(was, kind, words), alike(now, kind, words)]
+    return before.length === after.length ? [[after[before.indexOf(key)]!, value]] : []
+  }))
 }
 
 /** A spec with more files in it. An answer is only kept if the spec still says what it was an answer to. */
@@ -48,7 +67,7 @@ export function withSources(spec: Spec | null, more: readonly Source[], library:
   const next = more.reduce<Source[]>(withSource, [...sources])
   if (!Object.keys(answers).length) return { sources: next, answers, agreed }
   const [was, now] = [sources, next].map((s) => planFor(s, library, tasks, answers).plan.said)
-  return { sources: next, answers: Object.fromEntries(Object.entries(answers).filter(([key]) => (key in now! ? was![key] === now![key] : key.startsWith('cad ')))), agreed }
+  return { sources: next, answers: stillAsked(answers, was!, now!), agreed }
 }
 
 export function planFor(sources: readonly Source[], library: PartLibrary, tasks: readonly TaskFile[], answers: Answers): { draft: Draft; plan: Plan; stand: Stand | null } {

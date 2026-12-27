@@ -59,17 +59,21 @@ const plain = (xml: string) => xml.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(\w
 /** A tag's name without where it comes from: "x:row" is "row". */
 const nameOf = (tag: string) => /^\/?(?:[\w.-]+:)?([\w.-]+)/.exec(tag)?.[1] ?? ''
 
+const isOn = (tag: string) => !/^(0|false)$/.test(attributesOf(tag).get('val') ?? '')
+
 /** Every piece of text in the workbook's shared list. */
 function wordList(xml: string): string[] {
   const out: string[] = []
-  let [inText, sounds] = [false, false]
+  let [inText, sounds, crossed] = [false, false, false]
   const walk = tags(xml, (text) => {
-    if (inText && !sounds && out.length) out[out.length - 1] += plain(text)
+    if (inText && !sounds && out.length && text) out[out.length - 1] += crossed ? `~~${plain(text)}~~` : plain(text)
   })
   for (const tag of walk) {
     const name = nameOf(tag)
     const opens = tag[0] !== '/' && !tag.endsWith('/')
     if (name === 'si' && tag[0] !== '/') out.push('')
+    if (name === 'r') crossed = false
+    else if (name === 'strike') crossed = isOn(tag)
     // How to say a word, which Japanese workbooks keep beside it.
     if (name === 'rPh') sounds = opens
     inText = name === 't' && opens
@@ -88,7 +92,7 @@ function crossedIn(xml: string): Set<string> {
     if (name === 'fonts') inFonts = opens
     else if (name === 'cellXfs') inStyles = opens
     else if (inFonts && name === 'font' && tag[0] !== '/') fonts.push(false)
-    else if (inFonts && name === 'strike') fonts[fonts.length - 1] = !/^(0|false)$/.test(attributesOf(tag).get('val') ?? '')
+    else if (inFonts && name === 'strike') fonts[fonts.length - 1] = isOn(tag)
     else if (inStyles && name === 'xf' && tag[0] !== '/') {
       if (fonts[Number(attributesOf(tag).get('fontId'))]) out.add(String(n))
       n++

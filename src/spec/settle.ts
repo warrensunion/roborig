@@ -96,7 +96,7 @@ export function settle(from: Draft, library: PartLibrary, tasks: readonly TaskFi
   const { wires, gaps } = wireUp(robot, tagsFor(robot, library), things, byWords, bySide(robot, things, library), draft, answers, foundFor, say)
   robot = { ...robot, wires }
   for (const r of draft.rows) {
-    if (r.kind === 'wire') for (const [end, words] of [['from', r.from], ['to', r.to]]) said[`${end} ${r.id}`] = `${r.under ?? ''}: ${words}`
+    if (r.kind === 'wire') for (const [end, words] of [['from', r.from], ['to', r.to]]) said[`${end} ${r.id}`] = `${words} in ${r.under ?? ''}: ${r.from}, ${r.to}`
     if (r.kind === 'lost') say(foundFor(r), r.why ? 'out' : 'check', r.why ?? 'Couldn’t tell what this line is for, so it wasn’t used.')
     if ('aside' in r && r.aside) say(foundFor(r), 'check', `Nothing was done with “${r.aside}”.`)
     if (r.kind === 'stand') say(foundFor(r), r.doubt && !Object.hasOwn(answers, r.key) ? 'check' : 'ok', Object.hasOwn(answers, r.key) ? null : r.doubt, { key: r.key, ask: r.ask, choices: r.choices })
@@ -391,8 +391,10 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
   }
 
   const best = (only: Seat[]): Spot | null => bestSpot(robot, library, part, (s) => only.some((o) => o.to === s.to))
-  // "One on each side" says something about two motors, and nothing that could be so about one.
-  const words = holder ? single(holder.rest).filter((w) => !JOINING.has(w) && !(shared && (w === 'each' || w === 'both'))) : []
+  // "One on each side" says something about two motors, so nobody has to be told which goes where. About one, it says nothing.
+  const ways = holder?.rest.map((w) => sideOf(w)?.at) ?? []
+  const spread = shared && !!holder && (holder.rest.some((w) => w === 'each' || w === 'both') || (ways.includes('on the left') && ways.includes('on the right')))
+  const words = holder ? single(holder.rest).filter((w) => !JOINING.has(w) && !(spread && (w === 'each' || w === 'both' || /left|right/.test(sideOf(w)?.at ?? '')))) : []
   if (chosen) {
     const free: Placing = { state: 'ok', exact: !(chosen.room[0] || chosen.room[1]), spot: best([chosen]), note: 'You chose where this goes.', question }
     if (!where || !saysAny(where)) return free
@@ -438,8 +440,7 @@ function spotFor(t: Thing, robot: RobotFile, row: Extract<Row, { kind: 'place' }
     const side = Math.max(...match.map((s) => fits(s, t.says)))
     if (side) match = match.filter((s) => fits(s, t.says) === side)
   }
-  // Nobody has to be told which when it's one of these on each of them.
-  const spread = shared && holder.rest.some((w) => w === 'each' || w === 'both')
+
   const other = { left: 'right', right: 'left' }[t.says.find((w) => w === 'left' || w === 'right') as 'left' | 'right']
   const [first] = match
   if (match.length === 1 && other && !words.includes(other) && wordsFor(portOf(first!.to)).includes(other)) {

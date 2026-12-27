@@ -25,14 +25,13 @@ export function take(session: Session, sources: readonly Source[], add: boolean)
   }
   const before = planFor(onto.sources, library, TASKS, onto.answers).plan
   const brought = bring(robot, before.robot, plan.robot, library)
-  session.setSpec(next, { robot: brought, task: plan.task !== before.task ? plan.task : null })
-  const lost = sayLost(robot, before.robot, plan.robot, brought, library)
   // The same code as before is no reason to lose what they've done to it since.
-  if (plan.sketch === null || plan.sketch === before.sketch) return lost && `${lost} ${UNDO}`
-  const theirs = sketch !== plan.sketch && sketch !== (before.sketch ?? example.sketch)
-  session.openSketch(plan.sketch)
+  const code = plan.sketch === before.sketch ? null : plan.sketch
+  session.setSpec(next, { robot: brought, task: plan.task !== before.task ? plan.task : null, sketch: code })
   // The same as when it comes with the spec.
-  if (boardOf(brought, library)) void session.upload(false)
+  if (code !== null && boardOf(brought, library)) void session.upload(false)
+  const lost = sayLost(robot, before.robot, plan.robot, brought, library)
+  const theirs = code !== null && sketch !== code && sketch !== (before.sketch ?? example.sketch)
   const said = [lost, theirs ? 'Your changes to the program were replaced by the one in your file.' : null].filter(Boolean)
   return said.length ? `${said.join(' ')} ${UNDO}` : null
 }

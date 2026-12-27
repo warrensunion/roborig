@@ -302,7 +302,8 @@ export class Session implements BenchApi {
     this.apply({ task })
   }
   /** Answers something about the spec this robot came from, with what that changes. It's one step, so undo takes back both. */
-  setSpec(spec: Spec, { robot, task }: { robot?: RobotFile; task?: TaskFile | null } = {}): void {
+  setSpec(spec: Spec, { robot, task, sketch }: { robot?: RobotFile; task?: TaskFile | null; sketch?: string | null } = {}): void {
+    if (typeof sketch === 'string') this.write({ last: null }, { ...this.written, sketch })
     this.apply({ spec, ...(robot ? { robot } : {}), ...(task ? { task, example: { ...this.state.example, task } } : {}) })
   }
   /** Tries a robot of the person's own in another world. */

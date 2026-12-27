@@ -1,7 +1,7 @@
 // Reads tables, from a spreadsheet or from a page of text. Columns are known by their headings, whatever order they're in.
 import { MOST, tooMuch, type NewRow } from './draft.ts'
 import { isBase, underTitle } from './where.ts'
-import { changesIt, COLORS, countOf, CROSSED, uncrossed } from './words.ts'
+import { changesIt, COLORS, countOf, CROSSED, uncrossed, uncrossedMarks } from './words.ts'
 
 export type Section = 'part' | 'place' | 'wire' | 'test' | 'sketch' | 'notes' | 'other'
 const SECTIONS: [Section, RegExp][] = [
@@ -17,7 +17,10 @@ export const sectionOf = (title: string): Section | null => SECTIONS.find(([, wo
 function isTitle(text: string): boolean {
   const start = SECTIONS.map(([, words]) => words.exec(text)).find(Boolean)?.[0] ?? ''
   const rest = text.slice(start.length).replace(/\([^()]*\)/g, '')
-  return !/^\s*:\s*\S/.test(rest) && rest.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length <= 2
+  const more = rest.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  if (/^\s*:\s*\S/.test(rest)) return false
+  // "Pins used on the Arduino" only goes on about what's in the list.
+  return more.length <= 2 || (more.length <= 7 && sectionOf(text) !== 'notes' && /^\s+(used|between|for|of|on|in|to|from|with|and)\b/i.test(rest) && !/\b(is|are|was|were|be|must|should|need|needs|has|have|will|can)\b|[.!?,;]/i.test(rest))
 }
 
 type Column = 'ref' | 'part' | 'pin' | 'number' | 'about' | 'count' | 'place' | 'from' | 'fromPin' | 'to' | 'toPin' | 'color'
@@ -43,6 +46,14 @@ const columnOf = (cell: string): Column | null => {
 
 /** What a shop or a budget wants to know. None of it says anything about the robot. */
 const SHOP = /^(unit |total |sub ?|est(imated)?\.? )*(price|cost|total|link|url|web ?(site|page)|supplier|vendor|store|shop|seller|source|bought|ordered|order ?(no\.?|number|code|date|link|qty|#)|datasheet|manufacturer|mfr|maker|brand|currency|usd|cad|eur|gbp|line|row|#|№|no\.?|item ?(no\.?|number|#))( ?(price|cost|each|ea|code|name|number|no\.?|#|from|date|page|per (unit|item|piece|part)|\([^()]*\)|[$€£]|usd|cad|eur|gbp))*\W*$/i
+/** The same, however it's put: "Supplier part number", "Price/unit". At least one of the words has to be about the shop. */
+const SHOPPING = new Set(['price', 'cost', 'total', 'subtotal', 'link', 'url', 'website', 'webpage', 'supplier', 'vendor', 'store', 'shop', 'seller', 'bought', 'order', 'ordered', 'datasheet', 'manufacturer', 'mfr', 'mfg', 'maker', 'brand', 'currency', 'usd', 'cad', 'eur', 'gbp', 'amount', '$', '€', '£'])
+const WITH_IT = new Set(['unit', 'units', 'est', 'estimated', 'each', 'ea', 'code', 'name', 'number', 'no', '#', 'from', 'date', 'page', 'per', 'item', 'items', 'piece', 'part', 'parts', 'product', 'line', 'qty', 'incl', 'excl', 'tax', 'vat', 'shipping', 'in', 'of', 'the', 'for', 'to', 'sku', 'id', 'ref'])
+const aboutShop = (title: string): boolean => {
+  const words = title.toLowerCase().match(/[a-z]+|[#$€£]/g) ?? []
+  // On its own, "order" could be what goes on first.
+  return words.some((w) => SHOPPING.has(w)) && words.join() !== 'order' && words.every((w) => SHOPPING.has(w) || WITH_IT.has(w))
+}
 /** Whether it's there at all, which matters most when the answer's no. */
 const FITTED = /^(fitted|fit|installed?|populated?|included?|used?|have|got|have it|got it|in stock|needed|required|present)\W*$/i
 const LEFT_OFF = /^(dnp|dnf|do not (fit|populate|install)|not fitted)\W*$/i
@@ -55,10 +66,15 @@ const plainWay = (way: string) => (/^(left|right)$/i.test(way) ? way.toLowerCase
 const OTHER_WAY: Record<string, string> = { left: 'right', right: 'left', back: 'forward', forward: 'back' }
 const FAR = new RegExp(`\\b(?:${WAY})\\b(?:.*?\\b(mm|cm|in|inch|inches)\\b)?`, 'i')
 /** A way in a heading, with a plus or minus either side of it: "+left", "(- back", "Fwd(+)". */
-const SIGNED = new RegExp(`(?:(?<=^|[(/,;]\\s*)([+-])\\s*=?\\s*|(?<![\\w)])([+-]))?\\b(${WAY})\\b(?:\\s*\\(\\s*([+-])(?:ve)?\\s*\\)|([+-])(?=[\\s/,)]|$))?`, 'gi')
+const SIGNED = new RegExp(`(?:(?<=^|[(/,;.]\\s*)([+-])\\s*=?\\s*|(?<![\\w)])([+-]))?\\b(${WAY})\\b(?:\\s*\\(\\s*([+-])(?:ve)?\\s*\\)|([+-])(?=[\\s/,)]|$))?`, 'gi')
+/** Signs written out: "negative = back", "Fwd +ve". */
+const SIGNS: [string, string][] = [['+', '\\+ve|positive|plus'], ['-', '[-−]ve|negative|minus']]
+const signs = (heading: string): string => SIGNS.reduce((h, [sign, words]) => h
+  .replace(new RegExp(`\\b(${WAY})\\s*(?:is|=|:)?\\s*(?:${words})\\b`, 'gi'), `$1${sign}`)
+  .replace(new RegExp(`(?<![\\w+-])(?:${words}|\\${sign}(?=\\s*(?:is|means)\\s))\\b\\s*(?:values?|numbers?)?\\s*(?:is|are|=|:|means?|for|goes)?\\s*`, 'gi'), sign), heading)
 /** Which way a plain number in this column goes, or null if the heading names two and doesn't say which. */
 function wayIn(heading: string): string | null {
-  const ways = [...heading.matchAll(SIGNED)].map((m) => ({ way: plainWay(m[3]!), sign: m[1] ?? m[2] ?? m[4] ?? m[5] }))
+  const ways = [...signs(heading).matchAll(SIGNED)].map((m) => ({ way: plainWay(m[3]!), sign: m[1] ?? m[2] ?? m[4] ?? m[5] }))
   const [plus, minus] = ['+', '-'].map((s) => ways.find((w) => w.sign === s)?.way)
   if (ways.some((w) => w.way !== ways[0]!.way && w.way !== OTHER_WAY[ways[0]!.way])) return null
   return plus ?? (minus ? OTHER_WAY[minus]! : new Set(ways.map((w) => w.way)).size === 1 ? ways[0]!.way : null)
@@ -81,6 +97,7 @@ interface Columns {
   more: { column: number; say: (cell: string) => string | null }[]
 }
 
+const REF = /^\W*(ref|refs|references?|ref ?des|designators?)\W*$/i
 /** Which column is which, if these are headings. One word that looks like one isn't enough. */
 function headings(cells: readonly string[]): Columns | null {
   const out = new Map<Column, number>()
@@ -92,6 +109,8 @@ function headings(cells: readonly string[]): Columns | null {
     let column = columnOf(cell)
     // "From, Pin, To, Pin" has two columns called the same.
     if (column === 'pin') column = out.has('to') ? 'toPin' : out.has('from') ? 'fromPin' : 'pin'
+    // An item's number is only its name if it has no other.
+    if (column === 'ref' && out.has('ref') && REF.test(cell) && !REF.test(cells[out.get('ref')!]!)) out.set('ref', i)
     if (column && !out.has(column)) out.set(column, i)
     const part = column || cell.length > 60 ? null : /^(.*\S)\s+(?:pins?|terminals?)$/i.exec(cell.trim())?.[1]
     if (part) pinsOf.push({ column: i, part })
@@ -115,14 +134,18 @@ function headings(cells: readonly string[]): Columns | null {
 function saysNothing(title: string, cell: string, wire: boolean): boolean {
   if (!cell) return true
   if (FITTED.test(title)) return /^(y|yes|true|✓|✔|☑)$/i.test(cell)
+  if (/^(item|id)$/i.test(title) && /^\d+$/.test(cell)) return true
   if (LEFT_OFF.test(title)) return /^(n|no|false|0)$/i.test(cell)
   if (/^[\s\-–—_.·•]*$/.test(cell) || /^(n\/?a|none|nil)$/i.test(cell)) return true
   // A link that's a number is a length.
-  if (SHOP.test(title)) return !(/^(link|source)$/i.test(title) && /^[\d.]+\s*(mm|cm|in|v)?$/i.test(cell))
-  return wire && LABEL.test(title) && cell.length <= 40 && !changesIt(cell)
+  if (SHOP.test(title) || aboutShop(title)) return !(/^(link|source)$/i.test(title) && /^[\d.]+\s*(mm|cm|in|v)?$/i.test(cell))
+  return wire && LABEL.test(title) && !changesIt(cell)
 }
-/** Whether these columns still make sense after a title. */
-const suits = (section: Section, { at, pinsOf }: Columns): boolean => (section === 'wire' ? at.has('to') || pinsOf.length > 0 : section === 'place' ? at.has('place') : section === 'part' && (at.has('part') || at.has('number')))
+/** Whether these columns still make sense after a title, going by what's in them on the next row. */
+function suits(section: Section, { at, pinsOf }: Columns, next: readonly string[]): boolean {
+  const has = (c: Column) => at.has(c) && !!next[at.get(c)!]?.trim()
+  return section === 'wire' ? has('to') || pinsOf.some((p) => next[p.column]?.trim()) : section === 'place' ? has('place') : section === 'part' && (has('part') || has('number'))
+}
 const REMARK = /^(nb|n\.b\.|todo|remember|important|warning|caution|tip)\b/i
 
 /** What the columns are if nobody says, going by what the table is about. */
@@ -161,13 +184,13 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
     if (!text) continue
     if (out.length > MOST.rows) throw tooMuch()
     if (!cells.some((c) => c.trim())) {
-      out.push({ kind: 'lost', at: at(i), text: text.replaceAll('~~', ''), why: CROSSED })
+      out.push({ kind: 'lost', at: at(i), text: uncrossedMarks(text), why: CROSSED })
       continue
     }
     const title = cells.filter((c) => c.trim()).length === 1 ? sectionOf(text) : null
     if (title && (isTitle(text) || (!columns && !out.length && title !== 'notes' && title !== 'sketch'))) {
       section = title
-      if (columns && !suits(title, columns)) columns = null
+      if (columns && !suits(title, columns, table.slice(i + 1).find((r) => r.some((c) => c.trim())) ?? [])) columns = null
       continue
     }
     // A note partway down, which only starts like a title.
@@ -219,9 +242,9 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
       return said === null ? [] : [{ column, said }]
     })
     const place = on && !isBase(on) ? underTitle(under, [on, ...extra.map((e) => e.said)].filter(Boolean).join(', ')) : on
-    const count = countOf(cell('count'))
+    const { count, clear } = countOf(cell('count'))
     // With a name for each, how many there are is clear without being told.
-    const counts = says && (count !== null || !cell('count')) && (refs.length < 2 || count === null || count === refs.length)
+    const counts = says && (clear || !cell('count')) && (refs.length < 2 || count === null || count === refs.length)
     const aside = asideIn(cells, [...(['ref', 'part', 'number', 'about', 'place'] as const).map((c) => use?.get(c)), ...(counts ? [use?.get('count')] : []), ...(place ? extra.map((e) => e.column) : []), ...(cell('place') ? [] : [spare])])
     if (says && count === 0) {
       out.push({ kind: 'lost', ...base, why: 'It says there are none of these.' })
@@ -231,8 +254,9 @@ export function rowsFrom(table: readonly (readonly string[])[], start: Section |
       if (refs.length > 1) for (const ref of refs) out.push({ kind: 'part', ...base, ref, says, about, count: 1, piece: null, doubt: null, aside })
       else out.push({ kind: 'part', ...base, ref: refs[0] ?? '', says, about, count, piece: null, doubt: null, aside })
     }
-    if (place) for (const ref of refs.length ? refs : [says]) out.push({ kind: 'place', ...base, ref, says: place, exact: null, aside: says ? null : aside })
-    if (!says && !place) out.push({ kind: 'lost', ...base, why: null })
+    const named = refs.length ? refs : says ? [says] : []
+    if (place) for (const ref of named) out.push({ kind: 'place', ...base, ref, says: place, exact: null, aside: says ? null : aside })
+    if (!says && !(place && named.length)) out.push(text.includes('~~') ? { kind: 'lost', at: at(i), text: uncrossedMarks(text), why: CROSSED } : { kind: 'lost', ...base, why: null })
   }
   return out
 }

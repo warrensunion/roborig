@@ -22,13 +22,21 @@ const CHANGES = /(?<![a-z])(?:not|no(?!\.?\s*\d)|don['’]?t|never|yet|later|opt
 /** Whether some of this changes what the line it's with means, so it can't go by without a word. */
 export const changesIt = (text: string): boolean => CHANGES.test(text)
 
+/** What's crossed out, without the marks. */
+export const uncrossedMarks = (text: string): string => text.replaceAll('~~', '')
+
 const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 export const NUMBER_WORDS: Readonly<Record<string, number>> = { ...Object.fromEntries(NUMBERS.map((w, i) => [w, i + 1])), pair: 2, both: 2 }
-/** How many "x2", "2 pcs" or "a pair" is, or null if it isn't a whole number. */
-export function countOf(text: string): number | null {
+/**
+ * How many "x2", "2 motors" or "a pair" is, or null if it isn't a whole number. It's `clear` if nothing said with it could make it
+ * another number, as "2 per side" or "2 (1 spare)" do.
+ */
+export function countOf(text: string): { count: number | null; clear: boolean } {
   const said = text.trim().toLowerCase().replace(/^a /, '')
-  const [, n] = /^(?:x\s?)?(\d{1,4})(?:\.0+)?\s?(?:x|×|pcs?\.?|pieces?|off|ea\.?|each|units?)?$/.exec(said) ?? []
-  return n ? Number(n) : Object.hasOwn(NUMBER_WORDS, said) ? NUMBER_WORDS[said]! : null
+  const [, n, rest] = /^(?:[x×]\s?)?(\d{1,4})(?:\.0+)?(?![\d.])(.*)$/.exec(said) ?? []
+  if (!n) return Object.hasOwn(NUMBER_WORDS, said) ? { count: NUMBER_WORDS[said]!, clear: true } : { count: null, clear: false }
+  if (/^\s*(?:[-–/~+]|or\b|to\b)\s*\d/.test(rest!)) return { count: null, clear: false }
+  return { count: Number(n), clear: !/\d|\b(per|every)\b|^\s*(each|on each)\s+\w/.test(rest!) && !changesIt(rest!) }
 }
 /** Without a plural. */
 export const single = (said: readonly string[]) => said.map((t) => (t.length > 3 && /[a-z]s$/.test(t) && !/(ss|is|us|sis)$/.test(t) && !hasDigit(t) ? t.slice(0, -1) : t))
