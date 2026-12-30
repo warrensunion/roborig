@@ -108,6 +108,8 @@ An efficiency above 1 means the datasheet contradicts itself. That catches real 
   It does for climbing.
 - **How the driver switches off matters.** At half PWM, a TT motor should reach about 110 rpm on a TB6612 (which brakes
   between pulses) and 211 rpm on an L298 (which coasts). *Calculated.*
+  - **Corrected in job 07:** 211 rpm is for a motor that gets a full 6 V. The L298 keeps about 1.8 V of it, so on a plain 6 V supply the same
+    sum gives about 131 rpm. It takes a 7.8 V supply to reach 211. The simulator agrees with both within 2%.
 - **Drivers:** the TB6612 loses about 0.5 V at 1 A. The L298 loses 1.8 to 3.2 V.
 - **Servos for milestone 2:**
 

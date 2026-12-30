@@ -15,7 +15,7 @@ Then 05 and 11, the two ways Warren wants to get a robot in, then the rest.
 | 04 CAD import | Done. [Results](results/04-cad-import.md) |
 | 05 Builder | Done. [Results](results/05-builder.md) |
 | 06 AI tools | Done. [Results](results/06-ai-tools.md) |
-| 07 Sensors and power | Ready |
+| 07 Sensors and power | Done. [Results](results/07-sensors-and-power.md) |
 | 08 Shape editor | Done. [Results](results/08-shape-editor.md) |
 | 09 Chat panel | Ready |
 | 11 Build specs | Done, but for trying one of Warren's own. [Results](results/11-build-specs.md) |
@@ -33,7 +33,7 @@ Then 05 and 11, the two ways Warren wants to get a robot in, then the rest.
 | What | Why not yet |
 |---|---|
 | Repulsors | Milestone 6. KICKOFF.md says what they are: electromagnets against magnets, and ducted fans. RESEARCH.md section 4 has both |
-| Servo current in real bursts | Part of 07. Averaging hides brown-outs from servos that are only holding. Needs the timing of a real one, best measured |
+| Servo current in real bursts | Averaging hides brown-outs from servos that are only holding. Needs the timing of a real one, best measured |
 | Belts and gear trains | After 01 proves gears |
 | Camera, and tasks that need vision | 03 is done, so there's something to look at |
 | Pico and Raspberry Pi | The Pico emulator's timing needs real work first. See RESEARCH.md section 3 |
