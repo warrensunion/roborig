@@ -1,7 +1,7 @@
 {
   "format": "roborig.part/1",
   "id": "led-red-5mm",
-  "name": "LED, red, 5 mm",
+  "name": "Red LED, 5 mm",
   "category": "electronics",
   "summary": "Lights up when current flows from its long leg to its short one. It needs a resistor in line, or it burns out.",
   "sources": {
