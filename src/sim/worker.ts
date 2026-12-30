@@ -120,7 +120,7 @@ async function load(m: Extract<ToWorker, { type: 'load' }>): Promise<void> {
   sim?.dispose()
   sim = null
   try {
-    const next = await Simulation.create({ robot: m.robot, task: m.task, library: libraryWith(m.custom), programs: m.programs, seed: m.seed, wasmUrl })
+    const next = await Simulation.create({ robot: m.robot, task: m.task, library: libraryWith(m.custom), programs: m.programs, seed: m.seed, hands: m.hands, wasmUrl })
     // A newer load may have arrived while this one was starting.
     if (run !== m.run) return next.dispose()
     sim = next
@@ -128,7 +128,6 @@ async function load(m: Extract<ToWorker, { type: 'load' }>): Promise<void> {
     if (run === m.run) fail(error)
     return
   }
-  for (const { id } of sim.controls) if (m.hands[id] !== undefined) sim.setControl(id, m.hands[id])
   eventsSent = 0
   rows = []
   const { probes, wires } = sim

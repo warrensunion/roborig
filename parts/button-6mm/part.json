@@ -189,15 +189,20 @@
         "source": "omron",
         "as": "Bounce time 5 ms maximum"
       },
-      "contactOhms": {
-        "value": 0.1,
-        "source": "omron",
-        "as": "Contact resistance 100 mΩ maximum"
-      },
       "maxAmps": {
         "value": 0.05,
         "source": "omron",
         "as": "1 to 50 mA, 3 to 24 VDC"
+      },
+      "giveSeconds": {
+        "value": 0.03,
+        "source": "estimate",
+        "note": "Stands in for the 0.25 mm the cap travels, which ours doesn’t. Set so a robot that’s pushing against a wall holds it shut"
+      },
+      "contactOhms": {
+        "value": 0.1,
+        "source": "omron",
+        "as": "Contact resistance 100 mΩ maximum"
       }
     }
   }

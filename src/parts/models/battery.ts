@@ -21,6 +21,9 @@ export function openVolts(part: PartFile): number {
   return q('volts') ?? (q('cells') ?? 0) * (part.model?.type === 'alkaline-battery' ? alkalineVolts : lithiumVolts)(q('charge') ?? 1)
 }
 
+/** What an empty cell's own resistance climbs to, more or less. It still shows some volts, and can't drive anything. */
+const EMPTY_OHMS = 100
+
 const battery = (cellVolts: (charge: number) => number): DeviceFactory => (ctx) => {
   const cells = ctx.param('cells')
   const capacity = ctx.param('capacity')
@@ -40,7 +43,10 @@ const battery = (cellVolts: (charge: number) => number): DeviceFactory => (ctx) 
   return {
     endStep() {
       amps = seconds > 0 ? sum / seconds : 0
-      if (charge > 0 && charge - sum / capacity <= 0) ctx.report('fault', 'The battery is empty')
+      if (charge > 0 && charge - sum / capacity <= 0) {
+        ctx.report('fault', 'The battery is empty')
+        source.ohms = cells * EMPTY_OHMS
+      }
       charge = Math.max(0, charge - sum / capacity)
       source.volts = cells * cellVolts(charge)
       const each = ctx.volts('+', '-') / cells

@@ -24,6 +24,11 @@
       "title": "Pololu forum: inductance and inertia of a micro metal gearmotor",
       "url": "https://forum.pololu.com/t/moment-of-inertia-of-a-micro-metal-gearmotor/22344",
       "accessed": "2026-12-22"
+    },
+    "diffbot": {
+      "title": "ros-mobile-robots, DG01D-E motor with encoder: its magnet under magnetic paper, and its ticks counted",
+      "url": "https://ros-mobile-robots.com/DG01D-E-motor-with-encoder/",
+      "accessed": "2026-12-30"
     }
   },
   "bodies": [
@@ -322,10 +327,10 @@
         "note": "From an assumed rotor size; no TT measurement found"
       },
       "pulsesPerMotorTurn": {
-        "value": 6,
-        "source": "sparkfun",
-        "as": "n = 60 / (P x T), P is 6 for 1 round",
-        "note": "On each wire. The trace on the sheet, 897 Hz, fits this too"
+        "value": 3,
+        "source": "diffbot",
+        "as": "Six poles, which results in three pulses per revolution",
+        "note": "On each wire. They counted about 542 edges in a turn of the wheel, and this gives 576. The datasheet only says “6 for 1 round”, which fits its poles, or the edges on one wire"
       },
       "outputOhms": {
         "value": 100,

@@ -1,7 +1,7 @@
 // Sensors against their datasheets, held still on the bench or worked by hand.
 import { describe, expect, it } from 'vitest'
 import { TaskFile, type Shape } from '../../src/core/format.ts'
-import { emptyRoom, rig, supplyOf, type Mounts } from '../bench.ts'
+import { emptyRoom, rig, startBumper, supplyOf, type Mounts } from '../bench.ts'
 import { RPM, within } from './helpers.ts'
 
 type Wires = [string, string][]
@@ -32,7 +32,7 @@ describe('TT motor with an encoder', () => {
     stalled.dispose()
   })
 
-  it.each([['forward', forward, 1], ['backward', backward, -1]] as const)('gives 288 pulses a turn on each wire, in the order the datasheet draws, going %s', async (_, wires, sign) => {
+  it.each([['forward', forward, 1], ['backward', backward, -1]] as const)('gives 144 pulses a turn on each wire, in the order the datasheet draws, going %s', async (_, wires, sign) => {
     const sim = await start(6, [...wires, ...heard])
     const volts = (pin: string) => sim.wires.find((w) => w.pins.includes(`motor.${pin}`))!.volts()
     let [rises, h1, right, total] = [0, false, 0, 0]
@@ -52,7 +52,7 @@ describe('TT motor with an encoder', () => {
     sim.run(1)
     const turns = Math.abs(sim.physics.jointPosition('motor.shaft') - from) / (2 * Math.PI)
     expect(turns).toBeGreaterThan(2)
-    expect(Math.abs(rises - turns * 288)).toBeLessThan(6)
+    expect(Math.abs(rises - turns * 144)).toBeLessThan(3)
     // It may jitter back over one edge as it starts.
     expect(total - right).toBeLessThanOrEqual(1)
     sim.dispose()
@@ -62,9 +62,10 @@ describe('TT motor with an encoder', () => {
     const sim = await start(6, [...backward, ...heard], 'count-edges')
     sim.run(1.6)
     const counts = sim.takeSerial().trim().split(/\s+/).map(Number)
-    // The newest line went out up to 0.1 s ago, so compare the pace: 1152 counts a turn.
+    // The newest line went out up to 0.1 s ago, so compare the pace. The magnet has 6 poles, so
+    // 3 pulses, 12 edges, 48 times a turn: 576.
     const pace = (counts.at(-1)! - counts.at(-4)!) / 0.3
-    within(pace, (sim.probe('motor.speed') / (2 * Math.PI)) * 1152, 1.5)
+    within(pace, (sim.probe('motor.speed') / (2 * Math.PI)) * 576, 1.5)
     sim.dispose()
   })
 
@@ -141,8 +142,8 @@ describe('infrared line sensor', () => {
 })
 
 describe('potentiometer', () => {
-  const start = () => rig({
-    parts: { knob: 'potentiometer-10k', ...withUno.parts }, extra: withUno.extra, mounts: [['knob.base', 'bench.top'], ...withUno.mounts], firmware: 'read-analog',
+  const start = (hands?: Record<string, number>) => rig({
+    hands, parts: { knob: 'potentiometer-10k', ...withUno.parts }, extra: withUno.extra, mounts: [['knob.base', 'bench.top'], ...withUno.mounts], firmware: 'read-analog',
     wires: [...board, ['uno.5V', 'knob.3'], ['uno.GND2', 'knob.1'], ['knob.2', 'uno.A0']],
   })
   const reading = (sim: Awaited<ReturnType<typeof rig>>) => Number(sim.takeSerial().trim().split('\n').at(-1)!.split(' ')[0])
@@ -156,6 +157,14 @@ describe('potentiometer', () => {
       expect(Math.abs(reading(sim) - share * 1024)).toBeLessThan(8)
       within(sim.physics.jointPosition('knob.shaft'), ((to - 50) / 100) * 280 * (Math.PI / 180), 1)
     }
+    sim.dispose()
+  })
+  it('starts a run where it was left before, so setup() reads that', async () => {
+    const sim = await start({ 'knob.turn': 18 })
+    expect(sim.controls).toMatchObject([{ id: 'knob.turn', value: 18 }])
+    sim.run(0.1)
+    const first = Number(sim.takeSerial().split(' ')[0])
+    expect(Math.abs(first - (0.01 + 0.98 * 0.18) * 1024)).toBeLessThan(8)
     sim.dispose()
   })
   it('stays where it was left', async () => {
@@ -199,7 +208,7 @@ describe('push button', () => {
     expect(raw).toBeGreaterThan(6)
     sim.dispose()
   })
-  it('stops bouncing within 5 ms', async () => {
+  it('stops bouncing within 5 ms, every time', async () => {
     const sim = await start()
     const volts = () => sim.wires.find((w) => w.pins.includes('button.1'))!.volts()
     sim.run(0.2)
@@ -210,10 +219,28 @@ describe('push button', () => {
       if (now !== was) edges.push(sim.now)
       was = now
     }
-    sim.setControl('button.press', 1)
-    sim.run(0.05)
-    expect(edges.length).toBeGreaterThan(0)
-    expect(edges.at(-1)! - edges[0]!).toBeLessThanOrEqual(0.005)
+    let most = 0
+    for (let i = 0; i < 40; i++) {
+      edges.length = 0
+      sim.setControl('button.press', (i + 1) % 2)
+      sim.run(0.05)
+      // Down or up, it ends the other way from how it was.
+      expect(edges.length % 2).toBe(1)
+      expect(edges.at(-1)! - edges[0]!).toBeLessThanOrEqual(0.005)
+      most = Math.max(most, edges.length)
+    }
+    expect(most).toBeGreaterThan(3)
+    sim.dispose()
+  })
+  it('stays shut while a robot pushes against the wall with it', async () => {
+    const sim = await startBumper()
+    sim.run(2.5)
+    let shut = 0
+    for (let i = 0; i < 2000; i++) {
+      sim.step()
+      shut += sim.probe('sensor.pressed')
+    }
+    expect(shut / 2000).toBeGreaterThan(0.98)
     sim.dispose()
   })
 })

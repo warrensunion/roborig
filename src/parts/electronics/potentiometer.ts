@@ -12,13 +12,14 @@ export const potentiometer: DeviceFactory = (ctx) => {
   const [total, travel, friction, inertia] = [ctx.param('ohms'), ctx.param('travel'), ctx.param('friction'), ctx.param('inertia')]
   const [below, above] = [['1', '2'], ['2', '3']].map(([a, b]) => ctx.add(new Resistor(ctx.node(a!), ctx.node(b!), total / 2))) as [Resistor, Resistor]
   const end = ctx.param('endShare')
-  let share = 0.5
+  let share = -1
   let wanted: number | null = null
   ctx.probe('turn', 'Knob', '%', [0, 100], () => 100 * share)
-  ctx.control('turn', 'knob', 'turn', 50, (to) => (wanted = (to / 100 - 0.5) * travel))
+  const angle = (percent: number) => (percent / 100 - 0.5) * travel
+  const left = ctx.control('turn', 'knob', 'turn', 50, (to) => (wanted = angle(to)))
 
   return {
-    joints: { shaft: { armature: inertia, dryFriction: friction } },
+    joints: { shaft: { armature: inertia, dryFriction: friction, start: angle(left) } },
     beginStep() {
       const now = Math.max(0, Math.min(1, ctx.physics.jointPosition(shaft) / travel + 0.5))
       if (Math.abs(now - share) < 1e-5) return

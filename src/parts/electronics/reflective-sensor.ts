@@ -10,7 +10,7 @@ export function nearness(metres: number): number {
   const mm = metres * 1000
   const i = NEARNESS.findIndex(([d]) => d >= mm)
   // Past the end of the figure the light spreads out both ways, so it thins with the square of the distance at least.
-  if (i < 0) return FURTHEST[1] * (FURTHEST[0] / mm) ** 2
+  if (i < 0) return (FURTHEST[1] * FURTHEST[0] * FURTHEST[0]) / (mm * mm)
   if (i === 0) return 0
   const [[d0, a], [d1, b]] = [NEARNESS[i - 1]!, NEARNESS[i]!]
   return a + ((b - a) * (mm - d0)) / (d1 - d0)
@@ -40,7 +40,7 @@ export const reflectiveSensor: DeviceFactory = (ctx) => {
   let dark: boolean | null = null
   ctx.probe('volts', 'Darkness', 'V', [0, 5], () => volts, { sensed: true })
   // It only decides when DOUT changes.
-  if (digital) ctx.control('trim', 'trimmer', 'turn', 100 * trim, (to) => (trim = to / 100))
+  if (digital) trim = ctx.control('trim', 'trimmer', 'turn', 100 * trim, (to) => (trim = to / 100)) / 100
 
   const look = (i: number) => {
     const hit = ctx.physics.ray(board, eyes[i]!, [0, 0, 1], reach)

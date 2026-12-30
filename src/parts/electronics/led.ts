@@ -4,7 +4,7 @@ import type { DeviceFactory } from '../../core/device.ts'
 /** Seconds an eye takes to follow a light. Faster flicker than this is only seen as dimmer. */
 const EYE = 0.02
 /** Seconds of too much current before it's worth a word. */
-const PATIENCE = 0.05
+const PATIENCE = 0.15
 
 export const led: DeviceFactory = (ctx) => {
   const [one, two] = [ctx.param('volts10mA'), ctx.param('volts20mA')]
@@ -14,11 +14,13 @@ export const led: DeviceFactory = (ctx) => {
   let sum = 0
   let seconds = 0
   let average = 0
-  let light = 0
+  /** The average over whole pulses, because at half power every other millisecond has none at all. */
+  let steady = 0
   let hot = 0
   let told = false
   ctx.probe('amps', 'LED current', 'A', [0, 0.03], () => average)
-  ctx.probe('light', 'Light', '%', [0, 100], () => light)
+  // It gives light in proportion to its current. 100% is what it gives at 20 mA.
+  ctx.probe('light', 'Light', '%', [0, 100], () => 100 * (steady / 0.02))
   return {
     beginStep() {
       sum = seconds = 0
@@ -29,12 +31,11 @@ export const led: DeviceFactory = (ctx) => {
     },
     endStep() {
       average = seconds > 0 ? sum / seconds : 0
-      // It gives light in proportion to its current. 100% is what it gives at 20 mA.
-      light += (100 * (average / 0.02) - light) * Math.min(1, seconds / EYE)
-      hot = average > ctx.param('maxAmps') ? hot + seconds : 0
+      steady += (average - steady) * Math.min(1, seconds / EYE)
+      hot = steady > ctx.param('maxAmps') ? hot + seconds : 0
       if (hot < PATIENCE || told) return
       told = true
-      ctx.report('fault', `It has ${(average * 1000).toFixed(0)} mA through it and can take ${ctx.param('maxAmps') * 1000} mA, so a real one would burn out. It needs a resistor`)
+      ctx.report('fault', `It has ${(steady * 1000).toFixed(0)} mA through it and can take ${ctx.param('maxAmps') * 1000} mA, so a real one would burn out. It needs a resistor`)
     },
   }
 }

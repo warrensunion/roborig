@@ -41,6 +41,17 @@ describe('LED and resistor', () => {
     expect(sim.events[0]!.message).toMatch(/320 mA.*30 mA/)
     sim.dispose()
   })
+  it('burns out on a pin at half power too, though it’s dark half the time', async () => {
+    const sim = await rig({
+      parts: { uno: 'uno-r3', logic: 'logic', led: 'led-red-5mm' }, extra: [{ ...supplyOf(9), id: 'logic' }], firmware: 'half-speed',
+      mounts: ['uno', 'logic', 'led'].map((id): [string, string] => [`${id}.base`, 'bench.top']),
+      wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['uno.D10', 'led.A'], ['led.K', 'uno.GND2']],
+    })
+    sim.run(0.5)
+    // (5 - 1.8) V over the pin's 25 Ω and its own 10 Ω, half the time.
+    expect(sim.events.find((e) => e.source === 'led')?.message).toMatch(/4[4-7] mA/)
+    sim.dispose()
+  })
   it('is a quarter as bright on a pin held at quarter power', async () => {
     const sim = await rig({
       parts: { uno: 'uno-r3', logic: 'logic', led: 'led-red-5mm', r: 'resistor-220' }, extra: [{ ...supplyOf(9), id: 'logic' }], firmware: 'read-analog',
@@ -50,6 +61,19 @@ describe('LED and resistor', () => {
     sim.run(0.5)
     within(sim.probe('led.light'), 25.1 * ((5 - 1.8) / (230 + 25)) / 0.02, 4)
     sim.dispose()
+  })
+  it('counts a resistor’s heat over pulses too short to feel', async () => {
+    // 10.8 V half the time is 0.27 W on average. At a quarter of the time it would be 0.13 W, and nothing would burn.
+    for (const [pin, burns] of [['D10', true], ['D9', false]] as const) {
+      const sim = await rig({
+        parts: { uno: 'uno-r3', logic: 'logic', supply: 'supply', driver: 'drv8833', r: 'resistor-220' }, extra: [{ ...supplyOf(9), id: 'logic' }, supplyOf(11.2)], firmware: burns ? 'half-speed' : 'read-analog',
+        mounts: ['uno', 'logic', 'supply', 'driver', 'r'].map((id): [string, string] => [`${id}.base`, 'bench.top']),
+        wires: [['logic.+', 'uno.VIN'], ['logic.-', 'uno.GND'], ['supply.-', 'uno.GND2'], ['supply.-', 'driver.GND'], ['supply.+', 'driver.VIN'], ['driver.AOUT1', 'r.1'], ['driver.AOUT2', 'r.2'], [`uno.${pin}`, 'driver.AIN1']],
+      })
+      sim.run(0.5)
+      expect([pin, sim.events.some((e) => e.source === 'r')]).toEqual([pin, burns])
+      sim.dispose()
+    }
   })
   it('burns the resistor if it has to lose more than a quarter watt', async () => {
     const sim = await onSupply(12, { r: 'resistor-220' }, [['supply.+', 'r.1'], ['r.2', 'supply.-']])

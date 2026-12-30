@@ -11,6 +11,8 @@ export interface JointTraits {
   armature: number
   /** Friction that must be overcome before it moves, N·m (N for a slide). */
   dryFriction: number
+  /** Where it is when the run starts, for a knob someone set beforehand. 0 is how the part is drawn. */
+  start?: number
 }
 
 export interface Probe {
@@ -79,8 +81,8 @@ export interface DeviceContext {
   after(seconds: number, run: () => void): void
   report(severity: Severity, message: string): void
   probe(name: string, label: string, unit: string, range: [number, number], read: () => number, extra?: Pick<Probe, 'mark' | 'fast' | 'sensed'>): void
-  /** A button or knob for a person to work. It has to act through the part, as a hand would: by force, or by what the part's own model feels. */
-  control(name: string, label: string, kind: Control['kind'], value: number, set: (value: number) => void): void
+  /** A button or knob for a person to work. It has to act through the part, as a hand would: by force, or by what the part's own model feels. Gives back where a knob was left, or else `value`. */
+  control(name: string, label: string, kind: Control['kind'], value: number, set: (value: number) => void): number
   /** Only usable once the run has started, not while the device is being made. */
   readonly physics: PhysicsEngine
 }

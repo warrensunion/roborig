@@ -34,7 +34,10 @@ export interface PhysicsEngine {
   /** Torque or force on a joint for the next step only. Its reaction goes to the parent body. */
   push(joint: string, amount: number): void
 
-  /** Newtons that a body on a `fixed` joint presses on its part with, in the body's own axes. What a load cell or a button feels. */
+  /**
+   * Newtons that its part holds a body on a `fixed` joint with, in the body's own axes. Something resting on top reads as that
+   * much upwards. What a load cell or a button feels.
+   */
   force(body: string): Vec3
 
   /** Writes [x, y, z, qw, qx, qy, qz] per body. */

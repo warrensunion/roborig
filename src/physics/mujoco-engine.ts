@@ -35,8 +35,8 @@ export class MujocoEngine implements PhysicsEngine {
   private steps = 0
   private views!: { qpos: Float64Array; qvel: Float64Array; force: Float64Array; xpos: Float64Array; xquat: Float64Array; xmat: Float64Array; felt: Float64Array }
 
-  /** `robotBodies` are the names from the assembly; `objects` are the task's object ids. */
-  constructor(mj: MainModule, xml: string, robotBodies: readonly string[], objects: readonly string[], joints: readonly string[]) {
+  /** `robotBodies` are the names from the assembly; `objects` are the task's object ids. `starts` is where joints are to begin with. */
+  constructor(mj: MainModule, xml: string, robotBodies: readonly string[], objects: readonly string[], joints: readonly string[], starts: ReadonlyMap<string, number> = new Map()) {
     this.mj = mj
     this.model = mj.MjModel.from_xml_string(xml)
     this.data = new mj.MjData(this.model)
@@ -51,6 +51,7 @@ export class MujocoEngine implements PhysicsEngine {
     for (const j of joints) {
       const at = id(mj.mjtObj.mjOBJ_JOINT, j)
       this.joints.set(j, { qpos: this.model.jnt_qposadr[at], dof: this.model.jnt_dofadr[at] })
+      this.data.qpos[this.model.jnt_qposadr[at]] = starts.get(j) ?? 0
     }
     this.geomBody = Int32Array.from(this.model.geom_bodyid as Int32Array)
     const rgba = this.model.geom_rgba as Float32Array

@@ -133,6 +133,14 @@ describe('DRV8833 carrier', () => {
     within(-brake, (6 * (127 / 255) - 0.16 * 4.36) / TT.k / RPM, 2)
   })
 
+  it('stays awake on a pin the sketch never sets, because the board pulls nSLEEP up', async () => {
+    const [alone, wired] = [await rpm('drv8833', 6, [...power, ['uno.D10', 'driver.AIN1']]), await rpm('drv8833', 6, [...power, ['uno.D10', 'driver.AIN1'], ['uno.D12', 'driver.nSLEEP']])]
+    expect(alone).toBeGreaterThan(50)
+    within(wired, alone, 0.1)
+    // A0 to A5 are wires with real current in them.
+    within(await rpm('drv8833', 6, [...power, ['uno.D10', 'driver.AIN1'], ['uno.A3', 'driver.nSLEEP']]), alone, 0.1)
+  })
+
   it('sleeps when nSLEEP is held low, and needs at least 2.7 V', async () => {
     for (const [volts, more] of [[6, [['uno.GND3', 'driver.nSLEEP']]], [2.4, []]] as [number, Wires][]) {
       const sim = await onBench('drv8833', volts, [...power, ['uno.5V', 'driver.AIN1'], ...more])

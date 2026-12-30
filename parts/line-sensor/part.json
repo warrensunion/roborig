@@ -6,8 +6,8 @@
   "summary": "Shines infrared light down and measures what comes back, to tell a black line from a white floor. Works best 2 to 5 mm above the floor. AOUT and DOUT are high over black.",
   "sources": {
     "waveshare": {
-      "title": "Waveshare Infrared Reflective Sensor, with its schematic",
-      "url": "https://www.waveshare.com/wiki/Infrared_Reflective_Sensor",
+      "title": "Waveshare Infrared Reflective Sensor, schematic with a TCRT5000. Their wiki page names an ST188 instead",
+      "url": "https://files.waveshare.com/upload/9/98/Infrared-Reflective-Sensor-Schematic.pdf",
       "accessed": "2026-12-30"
     },
     "vishay": {
@@ -18,6 +18,11 @@
     "note": {
       "title": "Vishay, Application of Optical Sensors, Reflective Mode",
       "url": "https://www.vishay.com/docs/80107/80107.pdf",
+      "accessed": "2026-12-30"
+    },
+    "wiki": {
+      "title": "Waveshare Infrared Reflective Sensor, wiki page",
+      "url": "https://www.waveshare.com/wiki/Infrared_Reflective_Sensor",
       "accessed": "2026-12-30"
     }
   },
@@ -149,7 +154,7 @@
       ],
       "maxVolts": {
         "value": 5.3,
-        "source": "waveshare",
+        "source": "wiki",
         "as": "Operating voltage 3.0 to 5.3 V"
       }
     },
@@ -188,7 +193,7 @@
     "params": {
       "minVolts": {
         "value": 3,
-        "source": "waveshare",
+        "source": "wiki",
         "as": "Operating voltage 3.0 to 5.3 V"
       },
       "lampOhms": {

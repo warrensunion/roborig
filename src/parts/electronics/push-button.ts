@@ -9,6 +9,8 @@ export const pushButton: DeviceFactory = (ctx) => {
   const cap = ctx.name('cap')
   const contact = ctx.add(new Switch(ctx.node('1'), ctx.node('3'), ctx.param('contactOhms')))
   let finger = 0
+  /** What leans on it, evened out. A real cap follows whatever pushes it for a quarter of a millimetre, and ours can't move. */
+  let push = 0
   let pressed = false
   let settling = false
   ctx.probe('pressed', 'Button pressed', '', [0, 1], () => (pressed ? 1 : 0))
@@ -27,9 +29,10 @@ export const pushButton: DeviceFactory = (ctx) => {
 
   return {
     beginStep() {
+      push += (Math.max(0, ctx.physics.force(cap)[2]) - push) * Math.min(1, ctx.physics.timestep / ctx.param('giveSeconds'))
       if (settling) return
-      const push = finger + Math.max(0, ctx.physics.force(cap)[2])
-      if (pressed ? push < ctx.param('releaseForce') : push > ctx.param('pressForce')) change()
+      const all = finger + push
+      if (pressed ? all < ctx.param('releaseForce') : all > ctx.param('pressForce')) change()
     },
   }
 }

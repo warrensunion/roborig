@@ -41,6 +41,16 @@ describe('AA cells', () => {
   })
 })
 
+it.each(['battery-4xaa', 'battery-2s-lipo'])('%s gives next to nothing once it’s empty', async (id) => {
+  const sim = await loaded(at(id, 0.0001), 3)
+  sim.run(0.1)
+  expect(sim.probe('pack.volts')).toBeGreaterThan(2)
+  sim.run(2)
+  expect(sim.events.map((e) => e.message)).toContain('The battery is empty')
+  expect(sim.probe('pack.volts')).toBeLessThan(0.2)
+  sim.dispose()
+})
+
 describe('2S LiPo', () => {
   it('gives 8.2 V full, and loses 0.4 V at 10 A to its own resistance', async () => {
     const sim = await loaded(at('battery-2s-lipo', 1), 0.78)

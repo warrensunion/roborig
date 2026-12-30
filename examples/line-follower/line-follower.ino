@@ -11,12 +11,12 @@ const int LEFT_EYE = A0, RIGHT_EYE = A1;
 // Black tape reads high and white card reads low.
 const int BLACK = 500;
 // Speeds are in encoder steps every 10 ms.
-// One step is 0.35 mm of floor.
-const float CRUISE = 4.5;
+// One step is 0.7 mm of floor.
+const float CRUISE = 2.25;
 // How hard to turn while an eye sees the line, and
 // while the line is somewhere between the eyes.
-const float TURN = 5;
-const float DRIFT = 0.5;
+const float TURN = 2.5;
+const float DRIFT = 0.25;
 
 // The power that just gets a wheel turning.
 const float GUESS = 40;
@@ -32,8 +32,8 @@ struct Wheel {
   float trim;
   void hold(float want, unsigned int steps) {
     float off = want - steps;
-    trim = constrain(trim + 0.3 * off, -40, 60);
-    analogWrite(pin, constrain(GUESS + 8 * want + trim + 10 * off, 0, 220));
+    trim = constrain(trim + 0.6 * off, -40, 60);
+    analogWrite(pin, constrain(GUESS + 16 * want + trim + 20 * off, 0, 220));
   }
 };
 Wheel left = {LEFT_PWM, 0}, right = {RIGHT_PWM, 0};

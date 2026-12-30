@@ -1,4 +1,4 @@
-import { Resistor } from '../../circuits/elements.ts'
+import { Resistor, Source } from '../../circuits/elements.ts'
 import type { DeviceFactory } from '../../core/device.ts'
 import { mosfetLeg, type Leg } from '../models/mosfet-dual-bridge.ts'
 
@@ -18,8 +18,10 @@ export const inputPairBridge: DeviceFactory = (ctx) => {
     }
   }
   const input = (pin: string, volts = 'highVolts') => ctx.input(pin, () => ctx.param(volts), () => update())
-  // The board holds it awake if nothing is wired to it.
-  const awake = ctx.connected('nSLEEP') ? input('nSLEEP', 'wakeVolts') : { high: true }
+  // The board pulls it up, so it's awake unless something holds it low.
+  const awake = input('nSLEEP', 'wakeVolts')
+  const pull = ctx.digital('nSLEEP') ? ctx.output('nSLEEP') : null
+  const pulled = pull ? null : ctx.add(new Source(ctx.node('nSLEEP'), ctx.node('GND'), 0, ctx.param('sleepPullOhms')))
   const leg = (pin: string) => mosfetLeg(ctx, pin, 'VIN', { high: ctx.param('highOhms'), low: ctx.param('lowOhms') })
   const channels = ['A', 'B'].map((x) => ({ in1: input(`${x}IN1`), in2: input(`${x}IN2`), leg1: leg(`${x}OUT1`), leg2: leg(`${x}OUT2`) }))
 
@@ -28,6 +30,9 @@ export const inputPairBridge: DeviceFactory = (ctx) => {
       const now = ctx.volts('VIN', 'GND') >= ctx.param('minVolts')
       if (now === powered) return
       powered = now
+      const volts = powered ? ctx.param('sleepPullVolts') : 0
+      pull?.set(powered ? 'pullup' : 'float', volts)
+      if (pulled) pulled.volts = volts
       update()
     },
   }

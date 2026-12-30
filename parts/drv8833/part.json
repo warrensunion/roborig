@@ -290,6 +290,16 @@
         "source": "pololu",
         "as": "2 A peak a channel",
         "note": "The chip turns itself off somewhere between 2 and 3.3 A, which is not modelled"
+      },
+      "sleepPullVolts": {
+        "value": 3.3,
+        "source": "estimate",
+        "note": "The board wakes the chip when nothing is on nSLEEP. We found no figure for what it pulls up to"
+      },
+      "sleepPullOhms": {
+        "value": 10000,
+        "source": "estimate",
+        "note": "Not given"
       }
     }
   }

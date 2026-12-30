@@ -43,6 +43,8 @@ export interface SimulationOptions {
   /** Compiled program for each board, by instance. */
   programs: Record<string, Uint8Array>
   seed: number
+  /** Where knobs were left, by control. */
+  hands?: Record<string, number>
   wasmUrl?: string
 }
 
@@ -58,6 +60,7 @@ export class Simulation {
   readonly assembly: Assembly
   readonly probes: Probe[] = []
   readonly controls: Control[] = []
+  private readonly left: Record<string, number>
   private readonly hands = new Map<string, (value: number) => void>()
   /** Every group of two or more pins that are wired together. */
   readonly wires: readonly Wire[]
@@ -89,6 +92,7 @@ export class Simulation {
   private constructor(options: SimulationOptions, mj: Awaited<ReturnType<typeof loadEngine>>) {
     const { robot, library, programs, seed } = options
     this.seed = seed
+    this.left = options.hands ?? {}
     this.assembly = assemble(robot, library)
     const { nets, netOf, parts } = this.assembly
 
@@ -118,7 +122,7 @@ export class Simulation {
     this.task = vary(options.task, seed, this.assembly)
     const xml = writeModel(this.assembly, traits, { timestep: PHYSICS_STEP, start: this.task.start, objects: this.task.objects })
     const joints = this.assembly.bodies.filter((b) => b.joint && b.joint.type !== 'fixed').map((b) => `${b.instance}.${b.joint!.id}`)
-    this.physics = new MujocoEngine(mj, xml, this.assembly.bodies.map((b) => b.name), this.task.objects.map((o) => o.id), joints)
+    this.physics = new MujocoEngine(mj, xml, this.assembly.bodies.map((b) => b.name), this.task.objects.map((o) => o.id), joints, new Map([...traits].map(([joint, t]) => [joint, t.start ?? 0])))
     this.goals = new GoalTracker(this.task, this.physics, this.assembly.bodies[0]!.name)
     this.started = true
     for (const problem of this.wiring.groundProblems()) this.report('warning', 'sim', problem)
@@ -179,9 +183,12 @@ export class Simulation {
       report: (severity, message) => sim.report(severity, id, message),
       probe: (name, label, unit, range, read, extra) => sim.probes.push({ id: `${id}.${name}`, label, unit, range, read, ...extra }),
       control(name, label, kind, value, set) {
-        const control: Control = { id: `${id}.${name}`, label, kind, value }
+        const within = (to: number) => Math.max(0, Math.min(kind === 'press' ? 1 : 100, to))
+        const left = sim.left[`${id}.${name}`]
+        const control: Control = { id: `${id}.${name}`, label, kind, value: kind === 'turn' && Number.isFinite(left) ? within(left!) : value }
         sim.controls.push(control)
-        sim.hands.set(control.id, (to) => set((control.value = Math.max(0, Math.min(kind === 'press' ? 1 : 100, to)))))
+        sim.hands.set(control.id, (to) => set((control.value = within(to))))
+        return control.value
       },
       get physics() {
         return sim.physics
