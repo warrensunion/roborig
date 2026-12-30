@@ -27,7 +27,7 @@ describe('how a whole spec stands', () => {
     for (const text of [far, behind]) for (const agree of [false, true]) expect(says(text, { agree })).toBe('Your spec is on the robot, apart from 1 line that isn’t quite as written.')
   })
   it('counts another part used in place of one we don’t have', () => {
-    expect(says(WALL_STOPPER.replace('TB6612FNG', 'L298N'), { answers: { 'part driver': 'tb6612fng' } })).toBe('Your spec is on the robot, apart from 1 line that isn’t quite as written.')
+    expect(says(WALL_STOPPER.replace('TB6612FNG', 'L293D'), { answers: { 'part driver': 'tb6612fng' } })).toBe('Your spec is on the robot, apart from 1 line that isn’t quite as written.')
   })
   it('adds up what was left out and what’s different', () => {
     const text = WALL_STOPPER.replace('chassis deck, 35 mm back', 'chassis deck, 400 mm back').replace('HC-SR04', 'laser')
@@ -35,7 +35,7 @@ describe('how a whole spec stands', () => {
   })
   it('says what still needs a look', () => {
     expect(says(WALL_STOPPER.replace('chassis deck, 35 mm back', 'chassis deck'), { agree: false })).toBe('Every line of your spec is on the robot, with 1 line worth checking.')
-    expect(says(WALL_STOPPER.replace('TB6612FNG', 'L298N'))).toMatch(/needs an answer/)
+    expect(says(WALL_STOPPER.replace('TB6612FNG', 'L293D'))).toMatch(/needs an answer/)
     expect(says(WALL_STOPPER, { robot: (r) => removePart(r, 'caster') })).toMatch(/^2 lines aren’t the way/)
   })
   it('tells a spec with no parts list what it’s missing', () => {

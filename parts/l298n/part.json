@@ -1,0 +1,594 @@
+{
+  "format": "roborig.part/1",
+  "id": "l298n",
+  "name": "L298N motor driver board",
+  "category": "driver",
+  "summary": "The red board with a black heat sink. Drives two motors at up to 2 A each, but loses 2 to 3 V doing it, and lets them coast between pulses.",
+  "sources": {
+    "st": {
+      "title": "ST L298 dual full-bridge driver datasheet, DS0218 rev 5",
+      "url": "https://www.st.com/resource/en/datasheet/l298.pdf",
+      "accessed": "2026-12-30"
+    },
+    "handson": {
+      "title": "Handson Technology L298N motor driver board guide, with its schematic",
+      "url": "http://www.handsontec.com/dataspecs/L298N%20Motor%20Driver.pdf",
+      "accessed": "2026-12-30"
+    },
+    "l78m": {
+      "title": "ST L78M regulator datasheet, L78M05C",
+      "url": "https://www.st.com/resource/en/datasheet/l78m.pdf",
+      "accessed": "2026-12-30"
+    },
+    "diode": {
+      "title": "Vishay 1N4001 to 1N4007 rectifier datasheet",
+      "url": "https://www.vishay.com/docs/88503/1n4001.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "board",
+      "mass": {
+        "value": 0.026,
+        "source": "estimate",
+        "note": "Commonly listed for this board. Not weighed"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.043,
+            0.043,
+            0.0016
+          ],
+          "pos": [
+            0,
+            0,
+            0.0008
+          ],
+          "color": "#a8322d",
+          "finish": "pcb"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0155,
+            0.023,
+            0.0254
+          ],
+          "pos": [
+            0.0105,
+            0,
+            0.0143
+          ],
+          "color": "#26282c",
+          "finish": "metal"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.004,
+            0.0195,
+            0.015
+          ],
+          "pos": [
+            0.0015,
+            0,
+            0.0091
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0076,
+            0.0152,
+            0.01
+          ],
+          "pos": [
+            -0.0175,
+            0.0077,
+            0.0066
+          ],
+          "color": "#2f6db5",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0102,
+            0.0076,
+            0.01
+          ],
+          "pos": [
+            -0.008,
+            0.0175,
+            0.0066
+          ],
+          "color": "#2f6db5",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0102,
+            0.0076,
+            0.01
+          ],
+          "pos": [
+            -0.008,
+            -0.0175,
+            0.0066
+          ],
+          "color": "#2f6db5",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.004,
+          "length": 0.0075,
+          "pos": [
+            -0.0045,
+            0.0065,
+            0.00535
+          ],
+          "color": "#c9ccd1",
+          "finish": "metal",
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.004,
+          "length": 0.0075,
+          "pos": [
+            -0.0085,
+            -0.0075,
+            0.00535
+          ],
+          "color": "#c9ccd1",
+          "finish": "metal",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0064,
+            0.0066,
+            0.0023
+          ],
+          "pos": [
+            -0.0015,
+            -0.0085,
+            0.0028
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0154,
+            0.0085
+          ],
+          "pos": [
+            -0.0195,
+            -0.0094,
+            0.00585
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.001,
+            0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.0052,
+            0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.009399999999999999,
+            0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.013600000000000001,
+            0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.001,
+            -0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.0052,
+            -0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.009399999999999999,
+            -0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0045,
+            0.0022
+          ],
+          "pos": [
+            0.013600000000000001,
+            -0.0172,
+            0.0027
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "board",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "5V",
+      "kind": "power",
+      "label": "+5V: its own 5 V supply for logic, or yours",
+      "pos": [
+        -0.0175,
+        0.0128,
+        0.0116
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum VSS 7 V"
+      }
+    },
+    {
+      "id": "GND",
+      "kind": "power",
+      "pos": [
+        -0.0175,
+        0.0077,
+        0.0116
+      ]
+    },
+    {
+      "id": "12V",
+      "kind": "power",
+      "label": "+12V: motor supply, 7 to 12 V",
+      "pos": [
+        -0.0175,
+        0.0026,
+        0.0116
+      ],
+      "maxVolts": {
+        "value": 12,
+        "source": "handson",
+        "as": "Fit the 5 V jumper for a supply up to 12 V",
+        "note": "With the 5 V jumper off, the driver itself takes 35 V"
+      }
+    },
+    {
+      "id": "ENA",
+      "kind": "logic",
+      "label": "ENA: on, unless you wire it",
+      "pos": [
+        -0.0195,
+        -0.003,
+        0.0101
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum input and enable voltage -0.3 to 7 V"
+      }
+    },
+    {
+      "id": "IN1",
+      "kind": "logic",
+      "pos": [
+        -0.0195,
+        -0.00554,
+        0.0101
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum input and enable voltage -0.3 to 7 V"
+      }
+    },
+    {
+      "id": "IN2",
+      "kind": "logic",
+      "pos": [
+        -0.0195,
+        -0.00808,
+        0.0101
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum input and enable voltage -0.3 to 7 V"
+      }
+    },
+    {
+      "id": "IN3",
+      "kind": "logic",
+      "pos": [
+        -0.0195,
+        -0.010620000000000001,
+        0.0101
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum input and enable voltage -0.3 to 7 V"
+      }
+    },
+    {
+      "id": "IN4",
+      "kind": "logic",
+      "pos": [
+        -0.0195,
+        -0.013160000000000002,
+        0.0101
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum input and enable voltage -0.3 to 7 V"
+      }
+    },
+    {
+      "id": "ENB",
+      "kind": "logic",
+      "label": "ENB: on, unless you wire it",
+      "pos": [
+        -0.0195,
+        -0.015700000000000002,
+        0.0101
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "st",
+        "as": "Absolute maximum input and enable voltage -0.3 to 7 V"
+      }
+    },
+    {
+      "id": "OUT1",
+      "kind": "power",
+      "pos": [
+        -0.0055,
+        0.0175,
+        0.0116
+      ]
+    },
+    {
+      "id": "OUT2",
+      "kind": "power",
+      "pos": [
+        -0.0106,
+        0.0175,
+        0.0116
+      ]
+    },
+    {
+      "id": "OUT3",
+      "kind": "power",
+      "pos": [
+        -0.0106,
+        -0.0175,
+        0.0116
+      ]
+    },
+    {
+      "id": "OUT4",
+      "kind": "power",
+      "pos": [
+        -0.0055,
+        -0.0175,
+        0.0116
+      ]
+    }
+  ],
+  "model": {
+    "type": "bipolar-dual-bridge",
+    "params": {
+      "sourceVolts1A": {
+        "value": 1.35,
+        "source": "st",
+        "as": "VCEsat (H) 0.95 / 1.35 / 1.7 V at 1 A"
+      },
+      "sourceVolts2A": {
+        "value": 2,
+        "source": "st",
+        "as": "VCEsat (H) 2 typical, 2.7 V maximum at 2 A"
+      },
+      "sinkVolts1A": {
+        "value": 1.2,
+        "source": "st",
+        "as": "VCEsat (L) 0.85 / 1.2 / 1.6 V at 1 A"
+      },
+      "sinkVolts2A": {
+        "value": 1.7,
+        "source": "st",
+        "as": "VCEsat (L) 1.7 typical, 2.3 V maximum at 2 A"
+      },
+      "diodeVolts": {
+        "value": 0.7,
+        "source": "estimate",
+        "note": "The board has M7 (1N4007) diodes. The sheet gives only 1.1 V maximum at 1 A, so this is an ordinary silicon diode at a small current"
+      },
+      "diodeOhms": {
+        "value": 0.2,
+        "source": "estimate",
+        "note": "So that 1 A drops 0.9 V, under the 1.1 V maximum the diode sheet gives"
+      },
+      "highVolts": {
+        "value": 2.3,
+        "source": "st",
+        "as": "Input and enable high voltage 2.3 V minimum"
+      },
+      "minLogicVolts": {
+        "value": 4.5,
+        "source": "st",
+        "as": "Logic supply voltage 4.5 / 5 / 7 V"
+      },
+      "stopVolts": {
+        "value": 3,
+        "source": "estimate",
+        "note": "Not given. ST promises nothing below 4.5 V, and boards on four AA cells do still run, so it stops only when the logic could hardly tell high from low"
+      },
+      "logicAmps": {
+        "value": 0.036,
+        "source": "handson",
+        "as": "Operating current range 0 ~ 36 mA",
+        "note": "The most it says the logic takes, all the time"
+      },
+      "regulatorDropout": {
+        "value": 2,
+        "source": "l78m",
+        "as": "Dropout voltage 2 V typical"
+      },
+      "regulatorDropoutOhms": {
+        "value": 0.1,
+        "source": "estimate",
+        "note": "The sheet gives one dropout figure, so this is nearly flat"
+      },
+      "regulatorStandingAmps": {
+        "value": 0.006,
+        "source": "l78m",
+        "as": "Quiescent current 6 mA maximum"
+      },
+      "regulatorLimitAmps": {
+        "value": 0.5,
+        "source": "l78m",
+        "as": "500 mA regulator"
+      },
+      "bulkFarads": {
+        "value": 0.00022,
+        "source": "handson",
+        "as": "220 µF/35 V on the supply and on 5 V"
+      },
+      "averageAmps": {
+        "value": 2,
+        "source": "st",
+        "as": "DC operation 2 A a channel"
+      },
+      "peakAmps": {
+        "value": 2,
+        "source": "handson",
+        "as": "Peak current 2 Amp"
+      }
+    }
+  }
+}

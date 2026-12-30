@@ -353,7 +353,7 @@ describe('never a match by mistake', () => {
     expect(mounts(under)).toEqual(mounts(read(WALL_STOPPER)))
   })
   it('keeps a part whose remark is crossed out', () => {
-    for (const s of ['- TB6612FNG ~~(was: L298N)~~', '- driver: TB6612FNG ~~- L298N~~']) expect(says(swap('driver       TB6612FNG', s)), s).toBe(MATCHES)
+    for (const s of ['- TB6612FNG ~~(was: L293D)~~', '- driver: TB6612FNG ~~- L293D~~']) expect(says(swap('driver       TB6612FNG', s)), s).toBe(MATCHES)
     for (const s of ['- TB6612FNG - ~~$4~~', 'TB6612FNG   ~~$4~~']) {
       const plan = swap('driver       TB6612FNG', s)
       expect(line(plan, '$4'), s).toMatchObject({ kind: 'part', state: 'check' })

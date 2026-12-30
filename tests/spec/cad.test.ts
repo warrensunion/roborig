@@ -184,8 +184,8 @@ describe('models that aren’t quite the size of ours', () => {
 
 describe('what a CAD file can get wrong', () => {
   it('names a piece it doesn’t know', () => {
-    const { plan } = planFor([cad(stepOf(ORIGINAL, { ...NAMES, driver: 'L298N Motor Driver' }, AS_IS))], LIBRARY, [], {})
-    expect(plan.findings.filter((f) => f.state === 'ask').map((f) => f.question?.key)).toEqual(['part L298N Motor Driver'])
+    const { plan } = planFor([cad(stepOf(ORIGINAL, { ...NAMES, driver: 'L293D Motor Driver' }, AS_IS))], LIBRARY, [], {})
+    expect(plan.findings.filter((f) => f.state === 'ask').map((f) => f.question?.key)).toEqual(['part L293D Motor Driver'])
   })
   it('turns down a single part, and a file that’s cut off', () => {
     const doc = k.createXCAFDocument()

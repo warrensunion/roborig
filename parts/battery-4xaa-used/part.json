@@ -14,6 +14,12 @@
       "title": "Energizer alkaline handbook",
       "url": "https://data.energizer.com/pdfs/alkaline_appman.pdf",
       "accessed": "2026-12-22"
+    },
+    "ti": {
+      "title": "TI application report SLVA194, single-cell battery discharge",
+      "url": "https://www.ti.com/lit/pdf/slva194",
+      "accessed": "2026-12-30",
+      "note": "Figure 3: a AA alkaline cell’s voltage with nothing on it, through a whole discharge. The curve is in src/parts/models/battery.ts"
     }
   },
   "bodies": [
@@ -46,7 +52,7 @@
           "radius": 0.0069,
           "length": 0.0485,
           "pos": [
-            0.0,
+            0,
             -0.0225,
             0.0085
           ],
@@ -65,7 +71,7 @@
           "radius": 0.0069,
           "length": 0.0485,
           "pos": [
-            0.0,
+            0,
             -0.0075,
             0.0085
           ],
@@ -84,7 +90,7 @@
           "radius": 0.0069,
           "length": 0.0485,
           "pos": [
-            0.0,
+            0,
             0.0075,
             0.0085
           ],
@@ -103,7 +109,7 @@
           "radius": 0.0069,
           "length": 0.0485,
           "pos": [
-            0.0,
+            0,
             0.0225,
             0.0085
           ],
@@ -165,16 +171,6 @@
         "value": 4,
         "source": "e91",
         "as": "1.5 V cells, four in series"
-      },
-      "fullVolts": {
-        "value": 1.6,
-        "source": "estimate",
-        "note": "Open-circuit voltage of a new cell; the sheet gives only the 1.5 V nominal figure"
-      },
-      "flatVolts": {
-        "value": 0.9,
-        "source": "estimate",
-        "note": "Open-circuit voltage of a flat cell. The curve between is drawn straight because the sheet's curves are images"
       },
       "capacity": {
         "value": 7200,

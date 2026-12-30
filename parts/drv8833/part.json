@@ -1,0 +1,296 @@
+{
+  "format": "roborig.part/1",
+  "id": "drv8833",
+  "name": "DRV8833 motor driver",
+  "category": "driver",
+  "summary": "Two small MOSFET bridges, 2.7 to 10.8 V and 1.2 A each. No speed pin: send the pulses to one input, and hold the other low to coast or high to brake.",
+  "sources": {
+    "ti": {
+      "title": "TI DRV8833 datasheet, SLVSAR1E",
+      "url": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
+      "accessed": "2026-12-30"
+    },
+    "pololu": {
+      "title": "Pololu 2130, DRV8833 dual motor driver carrier",
+      "url": "https://www.pololu.com/product/2130",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "board",
+      "mass": {
+        "value": 0.001,
+        "source": "pololu",
+        "as": "1.0 g",
+        "note": "Without its header pins"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.0203,
+            0.0127,
+            0.0016
+          ],
+          "pos": [
+            0,
+            0,
+            0.0008
+          ],
+          "color": "#1f6b46",
+          "finish": "pcb"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.005,
+            0.0044,
+            0.0012
+          ],
+          "pos": [
+            0,
+            0,
+            0.0022
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.018,
+            0.0024,
+            0.005
+          ],
+          "pos": [
+            0,
+            0.0051,
+            0.0041
+          ],
+          "color": "#101113",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.018,
+            0.0024,
+            0.005
+          ],
+          "pos": [
+            0,
+            -0.0051,
+            0.0041
+          ],
+          "color": "#101113",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "board",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "VIN",
+      "kind": "power",
+      "pos": [
+        0.00762,
+        -0.0051,
+        0.006
+      ],
+      "maxVolts": {
+        "value": 10.8,
+        "source": "ti",
+        "as": "Motor power supply 2.7 to 10.8 V"
+      }
+    },
+    {
+      "id": "GND",
+      "kind": "power",
+      "pos": [
+        0.0050799999999999994,
+        -0.0051,
+        0.006
+      ]
+    },
+    {
+      "id": "AOUT1",
+      "kind": "power",
+      "pos": [
+        0.0025399999999999997,
+        -0.0051,
+        0.006
+      ]
+    },
+    {
+      "id": "AOUT2",
+      "kind": "power",
+      "pos": [
+        0,
+        -0.0051,
+        0.006
+      ]
+    },
+    {
+      "id": "BOUT2",
+      "kind": "power",
+      "pos": [
+        -0.0025400000000000006,
+        -0.0051,
+        0.006
+      ]
+    },
+    {
+      "id": "BOUT1",
+      "kind": "power",
+      "pos": [
+        -0.005080000000000001,
+        -0.0051,
+        0.006
+      ]
+    },
+    {
+      "id": "nSLEEP",
+      "kind": "logic",
+      "pos": [
+        0.00762,
+        0.0051,
+        0.006
+      ],
+      "label": "nSLEEP: low to sleep. Awake if left alone",
+      "maxVolts": {
+        "value": 7,
+        "source": "ti",
+        "as": "Digital input pin voltage -0.5 to 7 V"
+      }
+    },
+    {
+      "id": "AIN1",
+      "kind": "logic",
+      "pos": [
+        0.0025399999999999997,
+        0.0051,
+        0.006
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "ti",
+        "as": "Digital input pin voltage -0.5 to 7 V"
+      }
+    },
+    {
+      "id": "AIN2",
+      "kind": "logic",
+      "pos": [
+        0,
+        0.0051,
+        0.006
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "ti",
+        "as": "Digital input pin voltage -0.5 to 7 V"
+      }
+    },
+    {
+      "id": "BIN1",
+      "kind": "logic",
+      "pos": [
+        -0.0025400000000000006,
+        0.0051,
+        0.006
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "ti",
+        "as": "Digital input pin voltage -0.5 to 7 V"
+      }
+    },
+    {
+      "id": "BIN2",
+      "kind": "logic",
+      "pos": [
+        -0.005080000000000001,
+        0.0051,
+        0.006
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "ti",
+        "as": "Digital input pin voltage -0.5 to 7 V"
+      }
+    }
+  ],
+  "model": {
+    "type": "input-pair-bridge",
+    "params": {
+      "highOhms": {
+        "value": 0.2,
+        "source": "ti",
+        "as": "HS FET on resistance 200 mΩ typical at 5 V, 25 °C"
+      },
+      "lowOhms": {
+        "value": 0.16,
+        "source": "ti",
+        "as": "LS FET on resistance 160 mΩ typical at 5 V, 25 °C"
+      },
+      "diodeVolts": {
+        "value": 0.8,
+        "source": "estimate",
+        "note": "Body diode of a small MOSFET. The sheet gives no figure"
+      },
+      "highVolts": {
+        "value": 2,
+        "source": "ti",
+        "as": "Input high voltage 2 V, all pins but nSLEEP"
+      },
+      "wakeVolts": {
+        "value": 2.5,
+        "source": "ti",
+        "as": "Input high voltage 2.5 V, nSLEEP"
+      },
+      "minVolts": {
+        "value": 2.6,
+        "source": "ti",
+        "as": "VM undervoltage lockout 2.6 V maximum"
+      },
+      "supplyAmps": {
+        "value": 0.0017,
+        "source": "ti",
+        "as": "VM operating supply current 1.7 mA typical"
+      },
+      "averageAmps": {
+        "value": 1.2,
+        "source": "pololu",
+        "as": "1.2 A continuous a channel"
+      },
+      "peakAmps": {
+        "value": 2,
+        "source": "pololu",
+        "as": "2 A peak a channel",
+        "note": "The chip turns itself off somewhere between 2 and 3.3 A, which is not modelled"
+      }
+    }
+  }
+}

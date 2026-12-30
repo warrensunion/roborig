@@ -1,7 +1,6 @@
 // Looks for wiring mistakes before anything is switched on.
 import type { Assembly, Net } from '../core/assembly.ts'
-import type { PartFile } from '../core/format.ts'
-import { lithiumVolts } from '../parts/models/battery.ts'
+import { openVolts } from '../parts/models/battery.ts'
 
 const isGround = (pin: string) => /^(GND\d*|-)$/.test(pin)
 /** What a part other than a board runs on. */
@@ -17,13 +16,6 @@ export interface WiringProblem {
   pins: string[]
   /** What is wrong and what to do about it, in one or two short sentences. */
   message: string
-}
-
-/** What a battery or supply gives with nothing on it. */
-function voltsOf(part: PartFile): number {
-  const q = (name: string) => part.model?.params[name]?.value
-  const [cells, charge, full, flat] = [q('cells') ?? 0, q('charge') ?? 1, q('fullVolts'), q('flatVolts')]
-  return q('volts') ?? cells * (full !== undefined && flat !== undefined ? flat + charge * (full - flat) : lithiumVolts(charge))
 }
 
 /** How far each net is above others that a supply ties it to. Nets with nothing between them aren't comparable. */
@@ -73,7 +65,7 @@ export function checkWiring({ robot, parts, nets, netOf }: Assembly): WiringProb
     const [plus, minus] = [netOf.get(`${id}.+`), netOf.get(`${id}.-`)]
     if (!plus || !minus) continue
     if (plus === minus) fault(`The ${part.name} is shorted: + and - are joined. Remove the wire that joins them.`, `${id}.+`, `${id}.-`)
-    else if (!levels.tie(minus, plus, voltsOf(part))) fault(`The ${nameOf(id)} is joined to another supply with a different voltage, so one would force current into the other. Use one of them.`, `${id}.+`)
+    else if (!levels.tie(minus, plus, openVolts(part))) fault(`The ${nameOf(id)} is joined to another supply with a different voltage, so one would force current into the other. Use one of them.`, `${id}.+`)
   }
   const boards = [...parts].filter(([, p]) => p.category === 'board')
   for (const [id, part] of boards) {

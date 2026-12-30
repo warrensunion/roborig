@@ -121,7 +121,7 @@ describe('changing what is there', () => {
 
 describe('swapping a part for another', () => {
   it('offers only parts that take the same mounts and wires', () => {
-    expect(swapsFor(shipped, LIBRARY, 'battery').map((p) => p.id).sort()).toEqual(['battery-4xaa', 'battery-4xaa-used', 'supply-5v-10a'])
+    expect(swapsFor(shipped, LIBRARY, 'battery').map((p) => p.id).sort()).toEqual(['battery-2s-lipo', 'battery-4xaa', 'battery-4xaa-used', 'supply-5v-10a'])
     expect(swapsFor(shipped, LIBRARY, 'uno')).toEqual([])
   })
   it('keeps the mounts and wires', () => {

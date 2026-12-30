@@ -186,7 +186,7 @@ const WAYS: [string[], RegExp][] = [
   [['signal', 'sig', 's', 'pwm', 'control', 'data', 'pulse'], /^SIG$/],
   [['trigger', 'trig'], /^TRIG$/],
   [['standby', 'stby', 'stb'], /^STBY$/],
-  [['vm', 'vmot', 'vmotor', 'motorpower', 'motorsupply'], /^VM$/],
+  [['vm', 'vmot', 'vmotor', 'motorpower', 'motorsupply'], /^(VM|12V)$/],
 ]
 /** Leads are sold in these colours, but not always. */
 const LEADS: [string[], RegExp][] = [[['black', 'brown'], /^(GND|-|M-)$/], [['red'], /^(\+|V\+|M\+)$/], [['orange', 'yellow', 'white'], /^SIG$/]]

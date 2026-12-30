@@ -34,7 +34,7 @@ const opened = (text: string, ...more: Source[]) => {
 
 describe('files and answers', () => {
   it('go on top of whatever was done while they were being read', () => {
-    const session = opened(WALL_STOPPER.replace('TB6612FNG', 'L298N').replace('HC-SR04', 'some sensor'))
+    const session = opened(WALL_STOPPER.replace('TB6612FNG', 'L293D').replace('HC-SR04', 'some sensor'))
     takeAnswer(session, 'part driver', 'tb6612fng')
     // Two answers given one after the other are both kept, whatever the page last drew.
     takeAnswer(session, 'part sensor', 'hc-sr04')
