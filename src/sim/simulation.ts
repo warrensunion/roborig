@@ -136,7 +136,9 @@ export class Simulation {
   private contextFor(id: string, elements: Element[]): DeviceContext {
     const sim = this
     const part = this.assembly.parts.get(id)!
-    const node = (pin: string) => sim.wiring.net(`${id}.${pin}`).id
+    // Looked up once, because parts read their pins many times in every millisecond.
+    const nodes = new Map(part.pins.map((p) => [p.id, sim.wiring.net(`${id}.${p.id}`).id]))
+    const node = (pin: string) => nodes.get(pin) ?? sim.wiring.net(`${id}.${pin}`).id
     return {
       id,
       part,
