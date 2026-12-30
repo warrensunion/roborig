@@ -1,6 +1,6 @@
 // Wiring mistakes with small parts: LEDs, buttons, knobs and what sets a motor's speed.
 import type { Net } from '../core/assembly.ts'
-import { inputOf, isGround, listed, number, portOf, instanceOf, wiresOf, type Look } from './look.ts'
+import { inputOf, instanceOf, isGround, listed, number, portOf, sameSide, wiresOf, type Look } from './look.ts'
 
 /** Pins that give a voltage to measure, by kind of part. */
 const MEASURED: Record<string, string> = { potentiometer: '2', 'reflective-sensor': 'AOUT' }
@@ -13,11 +13,7 @@ const RESISTORS = [[220, '220 Ω'], [1000, '1 kΩ'], [10_000, '10 kΩ']] as cons
 
 export function checkParts(look: Look): void {
   const { parts, nameOf, joined, between, warn, fault } = look
-  const { net, defOf, ofType, signalOn, grounded, fed, firm, called } = wiresOf(look)
-
-  const ends = (type: string, one: string, two: string) => ofType(type).map(([id]) => ({ id, ends: [net(id, one), net(id, two)] as const }))
-  const [resistors, buttons, leds] = [ends('resistor', '1', '2'), ends('push-button', '1', '3'), ends('led', 'A', 'K')]
-  const across = (from: Net, those: typeof resistors) => those.flatMap(({ ends: [a, b] }) => (a === b ? [] : a === from ? [b] : b === from ? [a] : []))
+  const { net, defOf, ofType, signalOn, grounded, fed, firm, called, resistors, buttons, leds, across } = wiresOf(look)
   /** This wire and every other that resistors and buttons join to it, as far as the ones something holds. */
   const reach = (from: Net): Set<Net> => {
     const all = new Set([from])
@@ -54,7 +50,8 @@ export function checkParts(look: Look): void {
     const row = [id, ...up.leds, ...down.leds]
     for (const one of row) told.add(one)
     const spare = (between(down.at, up.at) ?? 5) - LED_VOLTS * row.length
-    if (spare > 0) fault(`The ${nameOf(id)} has no resistor, so it would burn out. Put one of ${(RESISTORS.find(([ohms]) => ohms >= spare / 0.02) ?? RESISTORS.at(-1)!)[1]} between ${called(up.at)} and its A.`, `${id}.A`)
+    const first = up.leds.at(-1) ?? id
+    if (spare > 0) fault(`The ${nameOf(first)} has no resistor, so it would burn out. Put one of ${(RESISTORS.find(([ohms]) => ohms >= spare / 0.02) ?? RESISTORS.at(-1)!)[1]} between ${called(up.at)} and its A.`, `${first}.A`)
   }
 
   /** Volts on a wire, against the ground of the board that this pin is on. */
@@ -62,18 +59,30 @@ export function checkParts(look: Look): void {
   const most = (pin: string) => defOf(pin).maxVolts?.value ?? Infinity
 
   for (const { id, ends: [a, b] } of buttons) {
-    if (a === b) continue
     const apart = between(a, b)
     if (apart !== null && Math.abs(apart) > 0.5) {
       const [low, high] = apart > 0 ? [a, b] : [b, a]
       fault(`Pressing the ${nameOf(id)} joins ${called(high)} to ${called(low)}, which shorts it. Wire it between a pin and GND.`, `${id}.1`, `${id}.3`)
       continue
     }
+    const inside = sameSide(look, id)
+    if (inside) {
+      const [here, there] = inside.includes('1') ? [a, '3'] : [b, '1']
+      if (!joined(`${id}.${there}`) || (signalOn(here) && (grounded(here) || fed(here)))) {
+        warn(`The ${nameOf(id)} has ${inside.join(' and ')} joined inside, so pressing it changes nothing. Move one of those wires to ${there === '3' ? '3 or 4' : '1 or 2'}.`, ...inside.map((p) => `${id}.${p}`))
+        continue
+      }
+    }
+    if (a === b) continue
     for (const [near, far] of [[a, b], [b, a]] as const) {
       const pin = signalOn(near)
-      if (!pin || !fed(far)) continue
+      if (!pin || !(fed(far) || grounded(far))) continue
+      const held = across(near, resistors)
+      if (held.length && held.every((n) => n === far)) warn(`${portOf(pin)} reads the same whether the ${nameOf(id)} is pressed or not, because its resistor goes to ${called(far)} too. Take the resistor to ${grounded(far) ? '5V' : 'GND'}.`, pin)
+      if (grounded(far)) continue
       const volts = against(pin, far)
-      const instead = `Wire the button to GND in place of ${called(far)}, and use INPUT_PULLUP.`
+      // With a resistor to GND on it, a pull-up inside the chip couldn't lift it.
+      const instead = held.some(grounded) ? `Take the button to 5V in place of ${called(far)}.` : `Wire the button to GND in place of ${called(far)}, and use INPUT_PULLUP.`
       if (volts !== null && volts > most(pin)) fault(`Pressing the ${nameOf(id)} puts ${volts.toFixed(1)} V on ${portOf(pin)}, which takes ${most(pin)} V at most. ${instead}`, pin)
       else if (near.pins.every((p) => p === pin || parts.get(instanceOf(p))!.model?.type === 'push-button')) warn(`Nothing holds ${portOf(pin)} low while the ${nameOf(id)} is up, so a real one reads at random. ${instead}`, pin)
     }
@@ -82,6 +91,13 @@ export function checkParts(look: Look): void {
   for (const [id] of ofType('potentiometer')) {
     const middle = net(id, '2')
     const pin = signalOn(middle)
+    // With a resistor on that end too, it's a plain resistance, and as good this way round.
+    const wrong = ['1', '3'].find((p) => signalOn(net(id, p)) && !across(net(id, p), resistors).length)
+    if (!pin && wrong && (grounded(middle) || fed(middle))) {
+      const shorts = Math.abs(between(middle, net(id, wrong === '1' ? '3' : '1')) ?? 0) > 0.5
+      const say = shorts ? fault : warn
+      say(`The ${nameOf(id)} has ${called(middle)} on its middle pin, 2, so ${shorts ? 'turning it to one end shorts it' : 'what it reads never changes'}. Swap 2 and ${wrong}: the middle goes to ${portOf(signalOn(net(id, wrong))!)}.`, `${id}.2`, `${id}.${wrong}`)
+    }
     if (!pin) continue
     const sides = ['1', '3'].map((p) => ({ p, on: net(id, p), volts: joined(`${id}.${p}`) ? against(pin, net(id, p)) : null }))
     const loose = sides.filter(({ p }) => !joined(`${id}.${p}`)).map(({ p }) => p)

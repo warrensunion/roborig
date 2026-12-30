@@ -1,8 +1,6 @@
-// Pins left empty that a part can't work without.
-import { inputOf, isGround, isMotorSupply, listed, outputOf, type Look } from './look.ts'
+// Pins that a part can't do its job without, left empty or wired where they're no use.
+import { inputOf, listed, outputOf, sameSide, wiresOf, type Look } from './look.ts'
 
-/** What a part other than a board runs on. */
-const isSupply = (pin: string) => /^(VCC|V\+)$/.test(pin) || isMotorSupply(pin)
 /** Parts that do nothing until every side of them is wired. */
 const NEEDS_ALL = ['led', 'resistor', 'push-button', 'load-cell']
 /** By kind of part: pins it needs at least one of, and what happens without. */
@@ -15,47 +13,53 @@ const NEEDS: Record<string, [pins: string[], so: string][]> = {
   servo: [[['SIG'], 'nothing tells it where to go']],
   'encoder-gearmotor': [[['H1', 'H2'], 'nothing hears its encoder']],
 }
-const ENCODER = ['GND', 'VCC', 'H1', 'H2']
+/** Two ends of a part that do nothing on the same wire. */
+const ENDS: Record<string, [one: string, two: string, so: string]> = {
+  'dc-gearmotor': ['M+', 'M-', 'it can’t turn'],
+  'encoder-gearmotor': ['M+', 'M-', 'it can’t turn'],
+  led: ['A', 'K', 'it never lights'],
+  resistor: ['1', '2', 'nothing flows through it'],
+  potentiometer: ['1', '3', 'its 2 reads the same however it’s turned'],
+}
 
-/** Gives back the parts whose ground goes somewhere. `givesFive` says whether a pin is a supply for a board's 5 V. */
-export function checkNeeds({ parts, netOf, nameOf, joined, warn }: Look, givesFive: (pin: string) => boolean): Set<string> {
-  const onGround = new Set<string>()
+export function checkNeeds(look: Look): void {
+  const { parts, nameOf, joined, warn } = look
+  const { net, grounded, fed, firm, called } = wiresOf(look)
+  const board = [...parts].find(([, p]) => p.category === 'board')?.[0]
+
   for (const [id, part] of parts) {
+    const { model, category } = part
     const pins = part.pins.map((p) => p.id)
     const has = (pin: string) => joined(`${id}.${pin}`)
-    // Nothing wired yet is work still to do, not a mistake.
-    if (!part.model || !pins.some(has)) continue
-    const empty = (which: string[], so: string) => warn(`The ${nameOf(id)} has nothing on ${listed(which)}, ${so}.`, ...which.map((p) => `${id}.${p}`))
+    if (!model || !pins.some(has)) continue
+    const say = (what: string, at: string[]) => warn(`The ${nameOf(id)} has ${what}.`, ...at.map((p) => `${id}.${p}`))
+    const empty = (which: string[], so: string) => say(`nothing on ${listed(which)}, so ${so}`, which)
 
-    if (part.category === 'power') {
-      if (!has('+')) empty(['+'], 'so no current can flow. Join it to what it feeds')
-      else if (!has('-')) empty(['-'], 'so no current can flow. Join it to GND')
-      continue
+    const [one, two, so] = ENDS[model.type] ?? []
+    if (one && two && has(one) && net(id, one) === net(id, two)) say(`${one} and ${two} ${firm(net(id, one)) ? `both on ${called(net(id, one))}` : 'joined to each other'}, so ${so}`, [one, two])
+    if (category === 'motor') for (const p of ['M+', 'M-']) if (!has(p)) empty([p], 'it can’t turn')
+
+    // An encoder that nobody has touched is only a motor.
+    const unused = category === 'motor' && !['GND', 'VCC', 'H1', 'H2'].some((p) => pins.includes(p) && has(p))
+    for (const [which, so] of (!unused && NEEDS[model.type]) || []) {
+      if (!which.some(has)) empty(which, so)
+      // A knob's middle can go to either, and a driver's STBY to 5V.
+      else if (model.type !== 'potentiometer') for (const p of which.filter(has)) {
+        const on = net(id, p)
+        if (category === 'driver' ? grounded(on) : grounded(on) || fed(on)) say(`${p} on ${called(on)}, so ${so}${category === 'driver' ? '' : `. Move it to a pin of the ${board ? nameOf(board) : 'board'}`}`, [p])
+      }
     }
-    if (part.category === 'motor') for (const p of ['M+', 'M-']) if (!has(p)) empty([p], 'so it can’t turn')
-    // An encoder nobody reads needs no power.
-    if (part.category === 'motor' && !ENCODER.some((p) => pins.includes(p) && has(p))) continue
-
-    const ground = pins.filter(isGround)
-    if (ground.some(has)) onGround.add(id)
-    else if (ground.length) warn(`The ${nameOf(id)} has nothing on ${ground[0]}. Join it to the ground of what it talks to.`, `${id}.${ground[0]}`)
-    if (part.category === 'board') {
-      if (pins.includes('VIN') && !has('VIN') && !netOf.get(`${id}.5V`)?.pins.some(givesFive)) warn(`The ${nameOf(id)} has no power. Wire a battery’s + to VIN.`, `${id}.VIN`)
-    } else for (const p of pins.filter(isSupply)) if (!has(p)) empty([p], `so ${part.category === 'motor' ? 'its encoder' : 'it'} can’t work`)
-
-    for (const [which, so] of NEEDS[part.model.type] ?? []) if (!which.some(has)) empty(which, `so ${so}`)
-    if (NEEDS_ALL.includes(part.model.type)) {
+    if (NEEDS_ALL.includes(model.type) && !(model.type === 'push-button' && sameSide(look, id))) {
       // Pins joined inside the part are one side of it, named after the first.
-      const sides = new Map(pins.map((p) => [netOf.get(`${id}.${p}`)!, p] as const).reverse())
-      for (const pin of sides.values()) if (!has(pin)) empty([pin], 'so nothing flows through it')
+      const sides = new Map(pins.map((p) => [net(id, p), p] as const).reverse())
+      for (const pin of sides.values()) if (!has(pin)) empty([pin], 'nothing flows through it')
     }
-    if (part.category === 'driver') for (const side of ['A', 'B']) {
+    if (category === 'driver') for (const side of ['A', 'B']) {
       const [outs, ins] = [pins.filter((p) => outputOf(p) === side), pins.filter((p) => inputOf(p) === side)]
       if (!outs.every(has)) continue
-      const still = `so what’s on ${outs.join(' and ')} can’t turn`
+      const still = `what’s on ${outs.join(' and ')} can’t turn`
       if (!ins.some(has)) empty(ins, still)
       else if (pins.includes(`PWM${side}`) && !has(`PWM${side}`)) empty([`PWM${side}`], `${still}. Join it to a pin with PWM, or to 5V for full speed`)
     }
   }
-  return onGround
 }

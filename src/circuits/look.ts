@@ -22,6 +22,12 @@ export function inputOf(pin: string): string | undefined {
 export const number = (part: PartFile, name: string): number | undefined => part.model?.params[name]?.value
 export const listed = (all: readonly string[], or = 'or') => (all.length < 2 ? all.join() : `${all.slice(0, -1).join(', ')} ${or} ${all.at(-1)}`)
 
+/** Two pins of a button that are one piece of metal, when both have wires on them. */
+export function sameSide({ robot }: Assembly, button: string): string[] | undefined {
+  const wired = new Set(robot.wires.flatMap((w) => [w.from, w.to]))
+  return [['1', '2'], ['3', '4']].find((pair) => pair.every((p) => wired.has(`${button}.${p}`)))
+}
+
 export interface Look extends Assembly {
   nameOf(id: string): string
   /** Whether a pin goes to any other part. */
@@ -39,20 +45,36 @@ export function wiresOf({ parts, netOf, joined }: Look) {
   const isBoard = (pin: string) => partOf(pin).category === 'board'
   /** The pin of a board that reads or drives this wire. */
   const signalOn = (n: Net) => n.pins.find((p) => isBoard(p) && defOf(p).kind !== 'power')
-  const grounded = (n: Net) => n.pins.some((p) => ['board', 'power'].includes(partOf(p).category) && isGround(portOf(p)))
   const battery = (n: Net) => n.pins.find((p) => partOf(p).category === 'power' && portOf(p) === '+')
+  const boardGround = (n: Net) => n.pins.some((p) => isBoard(p) && isGround(portOf(p)))
+  /** Between two batteries in a row, a - isn't ground. */
+  const grounded = (n: Net) => boardGround(n) || (!battery(n) && n.pins.some((p) => partOf(p).category === 'power' && isGround(portOf(p))))
   /** A pin that a board or a driver gives volts on. */
   const rail = (n: Net) => n.pins.find((p) => (isBoard(p) && /^\d+V\d*$/.test(portOf(p))) || (portOf(p) === '5V' && number(partOf(p), 'regulatorLimitAmps') && joined(`${instanceOf(p)}.12V`)))
-  const fed = (n: Net) => !!battery(n) || !!rail(n)
+  const fed = (n: Net) => !boardGround(n) && !!(battery(n) ?? rail(n))
+  const output = (n: Net) => n.pins.find((p) => partOf(p).category === 'driver' && outputOf(portOf(p)))
+  const ofType = (...types: string[]) => [...parts].filter(([, p]) => p.model && types.includes(p.model.type))
+  const ends = (type: string, one: string, two: string) => ofType(type).map(([id]) => ({ id, ends: [net(id, one), net(id, two)] as const }))
+  const [resistors, buttons, leds] = [ends('resistor', '1', '2'), ends('push-button', '1', '3'), ends('led', 'A', 'K')]
+  /** The wires on the far side of these parts from this one. */
+  const across = (from: Net, those: typeof resistors) => those.flatMap(({ ends: [a, b] }) => (a === b ? [] : a === from ? [b] : b === from ? [a] : []))
   return {
-    net, partOf, defOf, signalOn, grounded, fed,
-    ofType: (...types: string[]) => [...parts].filter(([, p]) => p.model && types.includes(p.model.type)),
+    net, partOf, defOf, signalOn, grounded, fed, rail, output, ofType, resistors, buttons, leds, across,
+    /** Whether a battery or a supply feeds this wire, or whatever else will do, through a switch or a resistor if need be. */
+    powered(from: Net, willDo: (n: Net) => boolean = () => false): boolean {
+      const all = new Set([from])
+      for (const n of all) {
+        if (battery(n) || willDo(n)) return true
+        if (!grounded(n)) for (const next of across(n, [...resistors, ...buttons])) all.add(next)
+      }
+      return false
+    },
     /** Whether something holds this wire at a voltage, whatever is asked of it. */
-    firm: (n: Net) => grounded(n) || fed(n) || !!signalOn(n) || n.pins.some((p) => partOf(p).category === 'driver' && outputOf(portOf(p))),
+    firm: (n: Net) => grounded(n) || fed(n) || !!signalOn(n) || !!output(n),
     /** What to call a wire that something holds. */
     called(n: Net): string {
       if (grounded(n)) return 'GND'
-      const pin = rail(n) ?? (battery(n) ? undefined : (signalOn(n) ?? n.pins[0]!))
+      const pin = rail(n) ?? (battery(n) ? undefined : (signalOn(n) ?? output(n) ?? n.pins[0]!))
       return pin ? portOf(pin) : partOf(battery(n)!).model!.type.includes('battery') ? 'the battery' : 'the supply'
     },
   }

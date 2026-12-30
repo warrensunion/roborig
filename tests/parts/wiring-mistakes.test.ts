@@ -63,6 +63,17 @@ it('says nothing about ways that look odd and work', () => {
   quiet('a button that switches an LED by itself', plus(power, { button: 'button-6mm', led: 'led-red-5mm', r: 'resistor-220' }, [['uno.5V', 'button.1'], ['button.3', 'r.1'], ['r.2', 'led.A'], ['led.K', 'uno.GND2']]))
   quiet('two LEDs in a row on one resistor', plus(power, { a: 'led-red-5mm', b: 'led-red-5mm', r: 'resistor-220' }, [['uno.D13', 'r.1'], ['r.2', 'a.A'], ['a.K', 'b.A'], ['b.K', 'uno.GND2']]))
   quiet('an L298N’s 5 V for a sensor', plus(L298N, { eye: 'line-sensor' }, [['driver.5V', 'eye.VCC'], ['driver.GND', 'eye.GND'], ['eye.AOUT', 'uno.A0']]))
+  quiet('one small servo on an L298N’s 5 V', plus(swap(L298N, ['battery.+', 'uno.VIN'], null), { servo: 'servo-sg90' }, [['driver.5V', 'uno.5V'], ['uno.5V', 'servo.V+'], ['uno.GND2', 'servo.GND'], ['uno.D3', 'servo.SIG']]))
+  quiet('both halves of a DRV8833 on the same two motors', plus(DRV8833, { right: 'tt-motor' }, [['driver.AOUT1', 'driver.BOUT1'], ['driver.AOUT2', 'driver.BOUT2'], ['uno.D5', 'driver.BIN1'], ['uno.D6', 'driver.BIN2'], ['driver.AOUT1', 'right.M+'], ['driver.AOUT2', 'right.M-']]))
+  quiet('a buzzer behind a resistor', plus(power, { buzzer: 'buzzer-5v', r: 'resistor-220' }, [['uno.D6', 'r.1'], ['r.2', 'buzzer.+'], ['buzzer.-', 'uno.GND2']]))
+  quiet('a buzzer behind a button', plus(power, { buzzer: 'buzzer-5v', button: 'button-6mm' }, [['uno.5V', 'button.1'], ['button.3', 'buzzer.+'], ['buzzer.-', 'uno.GND2']]))
+  quiet('a second board on the first one’s 5 V', plus(power, { other: 'uno-r3' }, [['uno.5V', 'other.5V'], ['uno.GND2', 'other.GND'], ['uno.D2', 'other.D3']]))
+  quiet('a sensor powered from two pins', { ...SONAR, wires: [...power.wires, ['uno.D8', 'sonar.VCC'], ['uno.D9', 'sonar.TRIG'], ['uno.D10', 'sonar.ECHO'], ['uno.D11', 'sonar.GND']] })
+  quiet('a sensor read and asked on one pin', swap(SONAR, ['sonar.ECHO', 'uno.D11'], ['sonar.ECHO', 'uno.D12']))
+  quiet('a push button as the power switch', { parts: { ...power.parts, button: 'button-6mm' }, wires: [['battery.+', 'button.1'], ['button.3', 'uno.VIN'], ['battery.-', 'uno.GND']] })
+  quiet('ground passed on through a button', plus(BUTTON, { b: 'button-6mm' }, [['button.4', 'b.1'], ['b.3', 'uno.D3']]))
+  quiet('a knob from 5V to a pin that a resistor holds low', plus(power, { knob: 'potentiometer-10k', r: 'resistor-10k' }, [['uno.5V', 'knob.2'], ['knob.1', 'uno.A1'], ['r.1', 'uno.A1'], ['r.2', 'uno.GND2']]))
+  quiet('5 V for an L298N that gets its own 5 V from the board', plus(power, { driver: 'l298n', left: 'tt-motor' }, [['uno.5V', 'driver.12V'], ['uno.5V', 'driver.5V'], ['uno.GND2', 'driver.GND'], ['uno.D7', 'driver.IN1'], ['uno.D8', 'driver.IN2'], ['driver.OUT1', 'left.M+'], ['driver.OUT2', 'left.M-']]))
   quiet('a knob as a plain resistance in a divider', plus(power, { knob: 'potentiometer-10k', r: 'resistor-10k' }, [['knob.1', 'uno.GND2'], ['knob.2', 'uno.A1'], ['r.1', 'uno.A1'], ['r.2', 'uno.5V']]))
 })
 
@@ -95,8 +106,8 @@ const MISTAKES: [string, Rig, string][] = [
   ['a battery with nothing on its +', swap(swap(power, ['battery.+', 'uno.VIN'], null), ['battery.-', 'uno.GND'], ['battery.-', 'uno.GND']), 'The 2 x 18650 battery pack has nothing on +, so no current can flow. Join it to what it feeds.'],
   ['an LED with no resistor behind a button', plus(power, { button: 'button-6mm', led: 'led-red-5mm' }, [['uno.5V', 'button.1'], ['button.3', 'led.A'], ['led.K', 'uno.GND2']]), 'The Red LED has no resistor, so it would burn out. Put one of 220 Ω between 5V and its A.'],
   ['two LEDs in a row with no resistor', plus(power, { a: 'led-red-5mm', b: 'led-red-5mm' }, [['uno.D13', 'a.A'], ['a.K', 'b.A'], ['b.K', 'uno.GND2']]), 'has no resistor, so it would burn out. Put one of 220 Ω between D13 and its A.'],
-  ['a button that puts the battery on a pin', plus(power, { button: 'button-6mm', r: 'resistor-10k' }, [['battery.+', 'button.1'], ['button.3', 'uno.D2'], ['r.1', 'uno.D2'], ['r.2', 'uno.GND2']]), 'Pressing the Push button puts 8.0 V on D2, which takes 5.5 V at most. Wire the button to GND in place of the battery, and use INPUT_PULLUP.'],
-  ['the same with nothing holding the pin low', plus(power, { button: 'button-6mm' }, [['battery.+', 'button.1'], ['button.3', 'uno.D2']]), 'Pressing the Push button puts 8.0 V on D2'],
+  ['a button that puts the battery on a pin', plus(power, { button: 'button-6mm', r: 'resistor-10k' }, [['battery.+', 'button.1'], ['button.3', 'uno.D2'], ['r.1', 'uno.D2'], ['r.2', 'uno.GND2']]), 'Pressing the Push button puts 8.0 V on D2, which takes 5.5 V at most. Take the button to 5V in place of the battery.'],
+  ['the same with nothing holding the pin low', plus(power, { button: 'button-6mm' }, [['battery.+', 'button.1'], ['button.3', 'uno.D2']]), 'Pressing the Push button puts 8.0 V on D2, which takes 5.5 V at most. Wire the button to GND in place of the battery, and use INPUT_PULLUP.'],
   ['a knob across the battery', swap(KNOB, ['uno.5V', 'knob.3'], ['battery.+', 'knob.3']), 'Turned up, the Potentiometer puts 8.0 V on A1, which takes 5.5 V at most. Wire its 3 to 5V instead.'],
   ['a driver that’s never woken', swap(TB6612, ['uno.5V', 'driver.STBY'], null), 'The TB6612FNG motor driver has nothing on STBY, so it stays asleep. Join it to 5V.'],
   ['a driver with no speed', swap(TB6612, ['uno.D5', 'driver.PWMA'], null), 'The TB6612FNG motor driver has nothing on PWMA, so what’s on AO1 and AO2 can’t turn. Join it to a pin with PWM, or to 5V for full speed.'],
@@ -108,6 +119,7 @@ const MISTAKES: [string, Rig, string][] = [
   ['an amplifier nobody reads', swap(SCALE, ['amp.DT', 'uno.D4'], null), 'has nothing on DT, so nothing hears what it measures.'],
   ['a line sensor nobody reads', swap(swap(LINE, ['eye.AOUT', 'uno.A0'], null), ['eye.DOUT', 'uno.D4'], null), 'The Infrared line sensor has nothing on AOUT or DOUT, so nothing hears what it measures.'],
   ['a knob with only its middle wired', swap(swap(KNOB, ['uno.5V', 'knob.3'], null), ['uno.GND2', 'knob.1'], null), 'The Potentiometer has nothing on 1 or 3, so its 2 reads the same however it’s turned. Wire one to GND and the other to 5V.'],
+  ['a knob with both ends on GND', swap(KNOB, ['uno.5V', 'knob.3'], ['uno.GND3', 'knob.3']), 'The Potentiometer has 1 and 3 both on GND, so its 2 reads the same however it’s turned.'],
   ['a knob with one end loose', swap(KNOB, ['uno.5V', 'knob.3'], null), 'The Potentiometer has nothing on 3, so its 2 reads the same however it’s turned. Wire it to 5V.'],
   ['a sensor’s voltage with no shared ground', { parts: { ...LINE.parts, ...APART }, wires: [...power.wires, ['apart.+', 'eye.VCC'], ['apart.-', 'eye.GND'], ['eye.AOUT', 'uno.A0']] }, 'share no ground, so the signals between them mean nothing. Join their grounds.'],
   ['a knob on a supply of its own', { parts: { ...KNOB.parts, ...APART }, wires: [...power.wires, ['apart.+', 'knob.3'], ['apart.-', 'knob.1'], ['knob.2', 'uno.A1']] }, 'The Potentiometer’s supply shares no ground with the Arduino Uno R3, so what it reads means nothing. Join their grounds.'],
@@ -116,7 +128,32 @@ const MISTAKES: [string, Rig, string][] = [
   ['a button that shorts 5 V, with its pin on the far side', plus(power, { button: 'button-6mm' }, [['uno.5V', 'button.1'], ['button.3', 'uno.GND2'], ['button.4', 'uno.D2']]), 'Pressing the Push button joins 5V to GND, which shorts it.'],
   ['too many volts for a servo', plus(power, { servo: 'servo-sg90' }, [['battery.+', 'servo.V+'], ['uno.GND2', 'servo.GND'], ['uno.D9', 'servo.SIG']]), 'would get 8.0 V on V+, which takes 6 V at most. Give it a supply of its own, of 6 V or less.'],
   ['a battery on the board’s 5 V', { ...power, wires: [['battery.+', 'uno.5V'], ['battery.-', 'uno.GND']] }, 'The Arduino Uno R3 would get 8.0 V on 5V, which takes 6 V at most. Wire that supply to VIN instead.'],
-  ['a battery on a signal pin', plus(power, {}, [['battery.+', 'uno.D3']]), 'The Arduino Uno R3 would get 8.0 V on D3, which takes 5.5 V at most. Remove the wire, or take it to 5V.'],
+  ['a battery on a signal pin', plus(power, {}, [['battery.+', 'uno.D3']]), 'The Arduino Uno R3 would get 8.0 V on D3, which takes 5.5 V at most. Remove the wire.'],
+  ['a battery on a measuring pin', plus(power, {}, [['battery.+', 'uno.A0']]), 'Remove the wire. To measure it, divide it with two resistors first.'],
+  ['a sensor with GND on 5V', swap(SONAR, ['uno.GND2', 'sonar.GND'], ['uno.5V', 'sonar.GND']), 'The HC-SR04 distance sensor has GND on 5V. Move it to GND.'],
+  ['a servo with only its GND on the battery', swap(swap(SERVO, ['uno.GND2', 'servo.GND'], ['battery.+', 'servo.GND']), ['uno.5V', 'servo.V+'], null), 'The SG90 micro servo has GND on the battery. Move it to GND.'],
+  ['a robot with no battery', { parts: { uno: 'uno-r3', driver: 'l298n', left: 'tt-motor' }, wires: [['uno.VIN', 'driver.12V'], ['uno.GND', 'driver.GND'], ['uno.D7', 'driver.IN1'], ['uno.D8', 'driver.IN2'], ['driver.OUT1', 'left.M+'], ['driver.OUT2', 'left.M-']] }, 'The Arduino Uno R3 has no power. Wire a battery’s + to VIN.'],
+  ['a driver’s output on a pin of the board', plus(L298N, {}, [['driver.OUT1', 'uno.D4']]), 'OUT1 on the L298N motor driver board is an output for a motor, and it’s joined to D4, which it can burn out. Pins of the Arduino Uno R3 go to its inputs, such as IN1.'],
+  ['a sensor run off a motor’s output', plus(L298N, { eye: 'line-sensor' }, [['driver.OUT1', 'eye.VCC'], ['uno.GND2', 'eye.GND'], ['eye.AOUT', 'uno.A0']]), 'The Infrared line sensor has VCC on OUT1, which gives no steady power. Wire it to 5V.'],
+  ['a knob wired one pin over', swap(swap(KNOB, ['uno.5V', 'knob.3'], ['uno.5V', 'knob.2']), ['knob.2', 'uno.A1'], ['uno.A1', 'knob.3']), 'The Potentiometer has 5V on its middle pin, 2, so turning it to one end shorts it. Swap 2 and 3: the middle goes to A1.'],
+  ['5 V on the board’s VIN', { parts: { ...APART, uno: 'uno-r3' }, wires: [['apart.+', 'uno.VIN'], ['apart.-', 'uno.GND']] }, 'The Arduino Uno R3 has 5 V on VIN, which needs 7 V or more. Wire it to 5V instead.'],
+  ['an L298N’s 5 V on the board’s VIN', plus(swap(L298N, ['battery.+', 'uno.VIN'], null), {}, [['driver.5V', 'uno.VIN']]), 'The Arduino Uno R3 has 5 V on VIN, which needs 7 V or more. Wire it to 5V instead.'],
+  ['5 V for an L298N', swap(L298N, ['battery.+', 'driver.12V'], ['uno.5V', 'driver.12V']), 'The L298N motor driver board has 5 V on 12V, which needs 7 V or more. Wire it to a battery.'],
+  ['a sensor with both power pins on GND', swap(SONAR, ['uno.5V', 'sonar.VCC'], ['uno.GND3', 'sonar.VCC']), 'The HC-SR04 distance sensor has VCC on GND, so it gets no power. Move it to 5V.'],
+  ['a servo’s plug turned round', swap(swap(SERVO, ['uno.GND2', 'servo.GND'], ['uno.D9', 'servo.GND']), ['uno.D9', 'servo.SIG'], ['uno.GND2', 'servo.SIG']), 'The SG90 micro servo has SIG on GND, so nothing tells it where to go. Move it to a pin of the Arduino Uno R3.'],
+  ['a sensor’s header shifted along', { ...SONAR, wires: [...power.wires, ['uno.D12', 'sonar.VCC'], ['uno.5V', 'sonar.TRIG'], ['uno.GND2', 'sonar.ECHO'], ['uno.D11', 'sonar.GND']] }, 'The HC-SR04 distance sensor has TRIG on 5V, so it never measures. Move it to a pin of the Arduino Uno R3.'],
+  ['a driver held asleep', swap(TB6612, ['uno.5V', 'driver.STBY'], ['uno.GND2', 'driver.STBY']), 'The TB6612FNG motor driver has STBY on GND, so it stays asleep. Join it to 5V.'],
+  ['a button with its resistor on the same side', plus(power, { button: 'button-6mm', r: 'resistor-10k' }, [['uno.5V', 'button.1'], ['button.3', 'uno.D2'], ['r.1', 'uno.5V'], ['r.2', 'uno.D2']]), 'D2 reads the same whether the Push button is pressed or not, because its resistor goes to 5V too. Take the resistor to GND.'],
+  ['the same on GND', plus(BUTTON, { r: 'resistor-10k' }, [['r.1', 'uno.GND2'], ['r.2', 'uno.D2']]), 'because its resistor goes to GND too. Take the resistor to 5V.'],
+  ['a button wired on one side', plus(power, { button: 'button-6mm' }, [['uno.GND2', 'button.1'], ['button.2', 'uno.D2']]), 'The Push button has 1 and 2 joined inside, so pressing it changes nothing. Move one of those wires to 3 or 4.'],
+  ['the same with a wire on its other side', plus(BUTTON, {}, [['uno.GND2', 'button.2']]), 'The Push button has 1 and 2 joined inside, so pressing it changes nothing.'],
+  ['two sensors on one pin', plus(LINE, { other: 'line-sensor' }, [['uno.5V', 'other.VCC'], ['uno.GND2', 'other.GND'], ['other.AOUT', 'uno.A0']]), 'AOUT on the Infrared line sensor and AOUT on the Infrared line sensor are both on A0, so it can’t tell them apart. Give each a pin of its own.'],
+  ['a buzzer the wrong way round on a pin', { ...BUZZER, wires: [...power.wires, ['uno.D6', 'buzzer.-'], ['uno.GND2', 'buzzer.+']] }, 'The Buzzer has + on GND, so it gets no power. Swap + and -.'],
+  ['both leads of a motor in one place', swap(L298N, ['driver.OUT2', 'left.M-'], ['driver.OUT1', 'left.M-']), 'The TT gear motor has M+ and M- both on OUT1, so it can’t turn.'],
+  ['a motor between two halves of a driver', swap(L298N, ['driver.OUT2', 'left.M-'], ['driver.OUT3', 'left.M-']), 'The TT gear motor is between OUT1 and OUT3, which are for different motors. Move it to OUT1 and OUT2.'],
+  ['a driver’s output on ground', plus(L298N, {}, [['driver.OUT2', 'battery.-']]), 'OUT2 on the L298N motor driver board is an output, and it goes straight to GND.'],
+  ['a driver’s output on the battery', plus(L298N, {}, [['driver.OUT2', 'battery.+']]), 'OUT2 on the L298N motor driver board is an output, and it goes straight to the battery.'],
+  ['an LED with no resistor on a driver', plus({ ...L298N, parts: { led: 'led-red-5mm', ...L298N.parts } }, {}, [['driver.OUT1', 'led.A'], ['led.K', 'uno.GND2']]), 'between OUT1 and its A.'],
   ['three packs in a row on an L298N', { parts: { ...L298N.parts, second: 'battery-2s-18650' }, wires: [...L298N.wires.filter(([a]) => a !== 'battery.-'), ['second.+', 'battery.-'], ['second.-', 'uno.GND'], ['second.-', 'driver.GND']] }, 'would get 16.1 V on 12V, which takes 12 V at most. Use a battery with a lower voltage.'],
 ]
 it('says one thing about a part that’s wired backwards, and not to join its GND, which would short the board', () => {
@@ -124,6 +161,22 @@ it('says one thing about a part that’s wired backwards, and not to join its GN
     const wires = rig.wires.map(([a, b]): [string, string] => (b === `${id}.${vcc}` ? [a, `${id}.GND`] : b === `${id}.GND` ? [a, `${id}.${vcc}`] : [a, b]))
     expect(says({ ...rig, wires })).toEqual([expect.stringMatching(/is the wrong way round: its GND is on the \+ side\. Swap GND and/)])
   }
+})
+it('says which two wires to swap when a driver is backwards, and nothing about what it feeds', () => {
+  const other: Record<string, string> = { 'driver.12V': 'driver.GND', 'driver.GND': 'driver.12V', 'uno.VIN': 'uno.GND', 'uno.GND': 'uno.VIN' }
+  const turned = (rig: Rig, id: string): Rig => ({ ...rig, wires: rig.wires.map(([a, b]) => [a, a.startsWith('battery') && b.startsWith(id) ? other[b]! : b]) })
+  const feeds = plus(L298N, {}, [['driver.5V', 'uno.5V']])
+  expect(says(turned(feeds, 'driver'))).toEqual(['The L298N motor driver board is the wrong way round: its GND is on the + side. Swap GND and 12V.'])
+  const fromDriver = swap(feeds, ['battery.+', 'uno.VIN'], null)
+  expect(says({ ...fromDriver, wires: fromDriver.wires.map(([a, b]) => [a === 'battery.+' ? 'battery.-' : a === 'battery.-' ? 'battery.+' : a, b]) })).toEqual(['The 2 x 18650 battery pack is the wrong way round: its + goes to ground. Swap its two wires.'])
+  for (const rig of [feeds, TB6612]) expect(says(turned(rig, 'uno'))).toEqual(['The Arduino Uno R3 is the wrong way round: its GND is on the + side. Swap GND and VIN.'])
+})
+it('names a reversed battery, and not a button that’s fine', () => {
+  expect(says({ ...BUTTON, wires: [['battery.-', 'uno.VIN'], ['battery.+', 'uno.GND'], ...BUTTON.wires.slice(2)] })).toEqual(['The 2 x 18650 battery pack is the wrong way round: its + goes to ground. Swap its two wires.'])
+})
+it('names the LED that the resistor goes next to, whichever is listed first', () => {
+  const said = check(plus(power, { low: 'led-red-5mm', high: 'led-red-5mm' }, [['uno.D13', 'high.A'], ['high.K', 'low.A'], ['low.K', 'uno.GND2']]))
+  expect(said.map((p) => p.pins)).toEqual([['high.A']])
 })
 it.each(MISTAKES)('catches %s', (_, rig, message) => {
   const found = check(rig)
@@ -134,7 +187,7 @@ it.each(MISTAKES)('catches %s', (_, rig, message) => {
 })
 it('asks before running only what would do damage', () => {
   const severity = (name: string) => check(MISTAKES.find(([n]) => n === name)![1]).map((p) => p.severity)
-  for (const harm of ['a button that puts the battery on a pin', 'a knob across the battery', 'an L298N’s 5 V joined to ground', 'an LED with no resistor behind a button', 'an LED with no resistor', 'a button that shorts the supply', 'a motor on a pin of the board', 'two buzzers on one pin', 'a battery on a 5 V sensor']) expect([harm, severity(harm)[0]]).toEqual([harm, 'fault'])
+  for (const harm of ['a sensor with GND on 5V', 'a servo with only its GND on the battery', 'a driver’s output on a pin of the board', 'a knob wired one pin over', 'a button that puts the battery on a pin', 'a knob across the battery', 'an L298N’s 5 V joined to ground', 'an LED with no resistor behind a button', 'an LED with no resistor', 'a button that shorts the supply', 'a motor on a pin of the board', 'two buzzers on one pin', 'a battery on a 5 V sensor']) expect([harm, severity(harm)[0]]).toEqual([harm, 'fault'])
   for (const harmless of ['three servos on the board’s 5 V', 'an LED the wrong way round', 'a speed wire on a pin with no PWM', 'a knob on a digital pin', 'half an LED']) expect([harmless, severity(harmless)]).toEqual([harmless, ['warning']])
 })
 it('counts what a driver passes on from the board’s 5 V', () => {

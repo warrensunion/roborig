@@ -62,7 +62,7 @@ describe('what would do damage', () => {
   it('more volts than a pin takes, on every part that gets them', () => {
     const at = (from: string, to: string) => plus(from, to).map((p) => p.pins.join())
     expect(at('battery.+', 'uno.5V')).toEqual(expect.arrayContaining(['uno.5V', 'driver.VCC', 'sensor.VCC']))
-    expect(plus('battery.+', 'uno.D3')).toEqual([{ severity: 'fault', pins: ['uno.D3'], message: 'The Arduino Uno R3 would get 8.0 V on D3, which takes 5.5 V at most. Remove the wire, or take it to 5V.' }])
+    expect(plus('battery.+', 'uno.D3')).toEqual([{ severity: 'fault', pins: ['uno.D3'], message: 'The Arduino Uno R3 would get 8.0 V on D3, which takes 5.5 V at most. Remove the wire.' }])
   })
   it('a little too much is only a warning', () => {
     const four = { ...wallStopper.parts, battery: { part: 'battery-4xaa' } }

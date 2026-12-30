@@ -1,7 +1,7 @@
 // Motors, servos and buzzers that can ask for more than what feeds them has.
 import type { Net } from '../core/assembly.ts'
 import type { PartFile } from '../core/format.ts'
-import { instanceOf, isGround, isMotorSupply, number, outputOf, portOf, wiresOf, type Look } from './look.ts'
+import { instanceOf, isGround, isMotorSupply, listed, number, outputOf, portOf, wiresOf, type Look } from './look.ts'
 
 /** What a driver keeps of its supply: some volts whatever the current, and more for each amp. */
 function keeps(driver: PartFile): { volts: number; ohms: number } {
@@ -18,10 +18,13 @@ export function checkCurrents(look: Look): void {
   const starts = (part: PartFile, volts: number) => number(part, 'stallAmps')! * (part.category === 'motor' ? volts / number(part, 'ratedVolts')! : 1)
   const motorsOn = (n: Net) => [...new Set(n.pins.filter((p) => number(partOf(p), 'stallAmps') !== undefined && defOf(p).kind === 'power' && !isGround(portOf(p)) && portOf(p) !== 'VCC').map(instanceOf))]
   /** The motors on each side of a driver, and the pins they're on. */
-  const driven = (id: string) => ['A', 'B'].map((side) => {
-    const pins = parts.get(id)!.pins.map((p) => p.id).filter((p) => outputOf(p) === side)
-    return { pins, motors: new Set(pins.flatMap((p) => motorsOn(netOf.get(`${id}.${p}`)!))) }
-  })
+  const driven = (id: string) => {
+    const [a, b] = ['A', 'B'].map((side) => parts.get(id)!.pins.map((p) => p.id).filter((p) => outputOf(p) === side)) as [string[], string[]]
+    const on = (pins: string[]) => new Set(pins.map((p) => netOf.get(`${id}.${p}`)!))
+    // Both halves joined output to output share the work.
+    const paired = on([...a, ...b]).size === on(a).size
+    return (paired ? [[...a, ...b]] : [a, b]).map((pins) => ({ pins, halves: paired ? 2 : 1, motors: new Set([...on(pins)].flatMap(motorsOn)) }))
+  }
   const amps = (n: number) => +n.toFixed(n < 0.1 ? 2 : 1)
 
   for (const [id, part] of parts) {
@@ -30,11 +33,11 @@ export function checkCurrents(look: Look): void {
     const volts = most && supply && ground ? between(netOf.get(`${id}.${ground.id}`)!, netOf.get(`${id}.${supply.id}`)!) : null
     if (!most || !volts || volts < 0) continue
     const lost = keeps(part)
-    for (const { pins, motors } of driven(id)) {
+    for (const { pins, motors, halves } of driven(id)) {
       const perVolt = [...motors].reduce((sum, m) => sum + number(parts.get(m)!, 'stallAmps')! / number(parts.get(m)!, 'ratedVolts')!, 0)
-      const total = perVolt && (volts - lost.volts) / (1 / perVolt + lost.ohms)
+      const [gives, total] = [most * halves, perVolt && (volts - lost.volts) / (1 / perVolt + lost.ohms / halves)]
       // A single motor a hair over is within what the figures are good for.
-      if (total > most * 1.1) warn(`The motor${motors.size > 1 ? 's' : ''} on ${pins.join(' and ')} of the ${nameOf(id)} can take ${total.toFixed(1)} A, and it gives ${most} A at most. Use a stronger driver${motors.size > 1 ? ', or an output for each motor' : ''}.`, `${id}.${pins[0]}`)
+      if (total > gives * 1.1) warn(`The motor${motors.size > 1 ? 's' : ''} on ${listed(pins, 'and')} of the ${nameOf(id)} can take ${total.toFixed(1)} A, and it gives ${gives} A at most. Use a stronger driver${motors.size > 1 ? ', or an output for each motor' : ''}.`, `${id}.${pins[0]}`)
     }
   }
 
@@ -52,7 +55,8 @@ export function checkCurrents(look: Look): void {
     const total = fed.reduce((sum, m) => sum + starts(parts.get(m)!, 5), 0)
     const [what, they, them, their] = fed.length > 1 ? [`${fed.length} motors`, 'they start', 'them', 'their'] : ['motor', 'it starts', 'it', 'its']
     // It gets hot and gives up for a while, which resets the board, but it isn't harmed.
-    if (total > gives) warn(`The ${what} on the ${nameOf(id)}’s 5V can take ${total.toFixed(1)} A when ${they}, and it gives ${gives} A at most. Give ${them} a supply of ${their} own, and join its ground to the board’s.`, `${id}.5V`)
+    // One small servo asks for its most only for a moment as it starts, and the dip does no harm.
+    if (total > gives * (fed.length > 1 ? 1 : 1.25)) warn(`The ${what} on the ${nameOf(id)}’s 5V can take ${total.toFixed(1)} A when ${they}, and it gives ${gives} A at most. Give ${them} a supply of ${their} own, and join its ground to the board’s.`, `${id}.5V`)
   }
 
   for (const net of nets) {

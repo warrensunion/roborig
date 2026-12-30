@@ -3,8 +3,10 @@ import type { Assembly, Net } from '../core/assembly.ts'
 import { openVolts } from '../parts/models/battery.ts'
 import { checkCurrents } from './check-currents.ts'
 import { checkNeeds } from './check-needs.ts'
+import { checkOutputs } from './check-outputs.ts'
 import { checkParts } from './check-parts.ts'
-import { instanceOf, isGround, isMotorSupply, number, outputOf, portOf } from './look.ts'
+import { checkPower } from './check-power.ts'
+import { instanceOf, isGround, isMotorSupply, number, portOf } from './look.ts'
 
 /** New batteries read a little high until they're used, so only this much over a limit is sure to do harm. */
 const HARM = 1.1
@@ -74,8 +76,8 @@ export function checkWiring(assembly: Assembly): WiringProblem[] {
       const [low, high] = [netOf.get(`${id}.${ground?.id}`), netOf.get(`${id}.${pin}`)!]
       if (!low) continue
       if (low === high) fault(`${pin} and ${ground!.id} are joined on the ${nameOf(id)}, which shorts it. Remove the wire that joins them.`, `${id}.${pin}`, `${id}.${ground!.id}`)
-      // A supply on this pin overrules it, and is checked against what the pin takes.
-      else levels.tie(low, high, parseFloat(pin))
+      // Turned round, it makes no 5 V at all. A supply on this pin overrules it, and is checked against what the pin takes.
+      else if (![`${id}.VIN`, `${id}.12V`].some((p) => netOf.has(p) && (levels.between(low, netOf.get(p)!) ?? 0) < -0.5)) levels.tie(low, high, parseFloat(pin))
     }
   }
 
@@ -85,7 +87,7 @@ export function checkWiring(assembly: Assembly): WiringProblem[] {
     const isPower = part.pins.find((p) => p.id === pin)!.kind === 'power'
     const [board] = boards.filter(([b]) => netOf.has(`${b}.5V`))
     if (isMotorSupply(pin)) return 'Use a battery with a lower voltage.'
-    if (part.category === 'board') return isPower ? 'Wire that supply to VIN instead.' : 'Remove the wire, or take it to 5V.'
+    if (part.category === 'board') return isPower ? 'Wire that supply to VIN instead.' : `Remove the wire.${/^A/.test(pin) ? ' To measure it, divide it with two resistors first.' : ''}`
     if (board && netOf.get(`${board[0]}.5V`) === net) return 'Take the higher supply off 5V.'
     if (part.model?.type === 'servo') return `Give it a supply of its own, of ${most} V or less.`
     return board ? `Wire it to 5V on the ${nameOf(board[0])} instead.` : `Give it ${most} V or less.`
@@ -99,17 +101,18 @@ export function checkWiring(assembly: Assembly): WiringProblem[] {
     const low = ground && netOf.get(`${id}.${ground.id}`)!
     if (!low) continue
     const over: WiringProblem[] = []
-    let swapped: string | null = null
+    let swapped: { pin: string; volts: number } | null = null
     for (const { id: pin, maxVolts, kind } of part.pins) {
       if (!maxVolts) continue
       const volts = levels.between(low, netOf.get(`${id}.${pin}`)!)
       if (volts === null) continue
-      if (volts < -0.5) swapped ??= kind === 'power' ? pin : null
+      // The pin that belongs where the ground is now is the one furthest below it.
+      if (volts < -0.5 && kind === 'power' && volts < (swapped?.volts ?? 0)) swapped = { pin, volts }
       // New AA cells read high until something draws on them, and people run small servos off four.
       if (volts <= maxVolts.value * (part.model?.type === 'servo' ? HARM : 1) + 1e-6) continue
       over.push({ severity: volts > maxVolts.value * HARM ? 'fault' : 'warning', pins: [`${id}.${pin}`], message: `The ${nameOf(id)} would get ${volts.toFixed(1)} V on ${pin}, which takes ${maxVolts.value} V at most. ${instead(id, pin, maxVolts.value)}` })
     }
-    if (swapped) backwards.push({ id, ground: ground!.id, pin: swapped })
+    if (swapped) backwards.push({ id, ground: ground!.id, pin: swapped.pin })
     else problems.push(...over)
   }
   const [feeding] = supplies.filter(([id]) => backwards.some((b) => netOf.get(`${id}.+`) === netOf.get(`${b.id}.${b.ground}`)))
@@ -118,25 +121,13 @@ export function checkWiring(assembly: Assembly): WiringProblem[] {
   if (feeding && !grounded(netOf.get(`${feeding[0]}.-`)!)) fault(`The ${nameOf(feeding[0])} is the wrong way round: its + goes to ground. Swap its two wires.`, `${feeding[0]}.+`, `${feeding[0]}.-`)
   else for (const { id, ground, pin } of backwards) fault(`The ${nameOf(id)} is the wrong way round: its ${ground} is on the + side. Swap ${ground} and ${pin}.`, `${id}.${ground}`, `${id}.${pin}`)
 
-  for (const net of nets) {
-    const outputs = net.pins.filter((p) => parts.get(instanceOf(p))!.category === 'driver' && outputOf(portOf(p)))
-    for (const [i, out] of outputs.entries()) {
-      const [id, pin] = [instanceOf(out), portOf(out)]
-      const pair = outputs.slice(i + 1).find((p) => instanceOf(p) === id && outputOf(portOf(p)) === outputOf(pin))
-      if (pair) fault(`${pin} and ${portOf(pair)} are joined on the ${nameOf(id)}, so it would short itself as soon as it drives. A motor goes between them.`, out, pair)
-      const fixed = net.pins.find((p) => ['power', 'board'].includes(parts.get(instanceOf(p))!.category) && (isGround(portOf(p)) || portOf(p) === '+' || /^(VIN|\d+V\d*)$/.test(portOf(p)))) 
-      if (fixed) fault(`${pin} on the ${nameOf(id)} is an output, and it goes straight to ${portOf(fixed)}. That shorts it when it drives the other way.`, out)
-    }
-  }
   const look = { ...assembly, nameOf, joined, between: (a: Net, b: Net) => levels.between(a, b), warn, fault }
+  checkOutputs(look)
   checkParts(look)
   checkCurrents(look)
+  checkNeeds(look)
+  const onGround = checkPower(look, new Set(backwards.map((b) => b.id)))
 
-  /** A supply, or a driver board that makes its own 5 V. */
-  const givesFive = (pin: string) => parts.get(instanceOf(pin))!.category === 'power' || (parts.get(instanceOf(pin))!.category === 'driver' && portOf(pin) === '5V')
-  const onGround = checkNeeds(look, givesFive)
-  // Joining the ground of a part that's backwards would short what feeds it.
-  for (const { id } of backwards) onGround.delete(id)
   const groundPin = (id: string) => `${id}.${parts.get(id)!.pins.find((p) => isGround(p.id))!.id}`
   const told = new Set<string>()
   for (const net of nets) {
