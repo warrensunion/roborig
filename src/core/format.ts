@@ -206,6 +206,8 @@ export const Goal = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('resting'), object: z.string(), below: z.number(), for: z.number() }),
   /** No part of the robot is touching the object. */
   z.strictObject({ type: z.literal('released'), object: z.string() }),
+  /** The middle of the robot's first part passed this near each of these points on the floor, one after the other. */
+  z.strictObject({ type: z.literal('route'), points: z.array(z.tuple([z.number(), z.number()])).min(1), within: z.number() }),
 ])
 export type Goal = z.infer<typeof Goal>
 

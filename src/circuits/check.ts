@@ -129,9 +129,8 @@ export function checkWiring(assembly: Assembly): WiringProblem[] {
     else if (ground.length) warn(`The ${nameOf(id)} has nothing on ${ground[0]}. Join it to the ground of what it talks to.`, `${id}.${ground[0]}`)
     if (part.category === 'board') {
       if (pins.includes('VIN') && !joined(`${id}.VIN`) && !netOf.get(`${id}.5V`)?.pins.some(givesFive)) warn(`The ${nameOf(id)} has no power. Wire a battery’s + to VIN.`, `${id}.VIN`)
-    } else for (const p of pins.filter(isSupply)) if (!joined(`${id}.${p}`)) warn(`The ${nameOf(id)} has nothing on ${p}, so it can’t work.`, `${id}.${p}`)
-    // Two leads and no ground: both have to go somewhere.
-    if (part.category === 'motor') for (const p of pins) if (!joined(`${id}.${p}`)) warn(`The ${nameOf(id)} has nothing on ${p}, so it can’t turn.`, `${id}.${p}`)
+    } else for (const p of pins.filter(isSupply)) if (!joined(`${id}.${p}`)) warn(`The ${nameOf(id)} has nothing on ${p}, so ${part.category === 'motor' ? 'its encoder' : 'it'} can’t work.`, `${id}.${p}`)
+    if (part.category === 'motor') for (const p of ['M+', 'M-']) if (!joined(`${id}.${p}`)) warn(`The ${nameOf(id)} has nothing on ${p}, so it can’t turn.`, `${id}.${p}`)
   }
   const told = new Set<string>()
   for (const net of nets) {

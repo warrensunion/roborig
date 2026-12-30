@@ -72,3 +72,10 @@ export function startWallStopper(seed: number, options: { firmware?: string; bat
   const parts = options.battery ? { ...wallStopper.parts, battery: { part: options.battery } } : wallStopper.parts
   return Simulation.create({ robot: { ...wallStopper, parts }, task: wallTask, library: LIBRARY, programs: { uno: program(options.firmware ?? 'examples/wall-stopper/wall-stopper.hex') }, seed })
 }
+
+const lineTask = TaskFile.parse(readJson('tasks/follow-the-line.json'))
+/** The line follower on its loop, or on the same card with no tape. */
+export function startLineFollower(seed: number, tape = true): Promise<Simulation> {
+  const task = tape ? lineTask : { ...lineTask, objects: lineTask.objects.map((o) => ({ ...o, more: [] })) }
+  return Simulation.create({ robot: RobotFile.parse(readJson('examples/line-follower/robot.json')), task, library: LIBRARY, programs: { uno: program('examples/line-follower/line-follower.hex') }, seed })
+}

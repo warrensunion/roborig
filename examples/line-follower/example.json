@@ -1,0 +1,6 @@
+{
+  "format": "roborig.example/1",
+  "name": "Line follower",
+  "task": "follow-the-line",
+  "order": 2
+}

@@ -36,7 +36,7 @@ const SERVO = plus(power, { servo: 'servo-sg90' }, [['uno.5V', 'servo.V+'], ['un
 const BUZZER = plus(power, { buzzer: 'buzzer-5v' }, [['uno.D6', 'buzzer.+'], ['uno.GND2', 'buzzer.-']])
 
 it('says nothing about robots that are wired right', () => {
-  for (const id of ['wall-stopper', 'brown-out', 'pick-up-wood', 'pick-up-can']) expect([id, checkWiring(assemble(RobotFile.parse(JSON.parse(readFileSync(`examples/${id}/robot.json`, 'utf8'))), LIBRARY))]).toEqual([id, []])
+  for (const id of ['wall-stopper', 'line-follower', 'brown-out', 'pick-up-wood', 'pick-up-can']) expect([id, checkWiring(assemble(RobotFile.parse(JSON.parse(readFileSync(`examples/${id}/robot.json`, 'utf8'))), LIBRARY))]).toEqual([id, []])
   for (const [name, rig] of Object.entries({ L298N, DRV8833, LIGHT, BUTTON, LINE, KNOB, SCALE, ENCODER, SERVO, BUZZER })) expect([name, says(rig)]).toEqual([name, []])
 })
 it('says nothing about other good ways of doing it', () => {
@@ -45,6 +45,8 @@ it('says nothing about other good ways of doing it', () => {
   expect(says(plus(power, { button: 'button-6mm', r: 'resistor-10k' }, [['button.1', 'uno.D2'], ['button.3', 'uno.5V'], ['r.1', 'uno.D2'], ['r.2', 'uno.GND2']]))).toEqual([])
   expect(says(swap(plus(L298N, {}, [['driver.5V', 'uno.5V']]), ['battery.+', 'uno.VIN'], null))).toEqual([])
   expect(says({ ...L298N, parts: { ...L298N.parts, battery: 'battery-2s-lipo' } })).toEqual([])
+  // Counting one of an encoder's two outputs is enough for speed, and none are needed to drive.
+  expect(says(swap(ENCODER, ['left.H2', 'uno.D3'], null))).toEqual([])
 })
 
 const MISTAKES: [string, Rig, string][] = [
@@ -56,6 +58,8 @@ const MISTAKES: [string, Rig, string][] = [
   ['an L298N’s outputs joined', plus(L298N, {}, [['driver.OUT3', 'driver.OUT4']]), 'OUT3 and OUT4 are joined on the L298N motor driver board, so it would short itself as soon as it drives. A motor goes between them.'],
   ['an LED with no resistor', { ...LIGHT, wires: [...power.wires, ['uno.D13', 'led.A'], ['led.K', 'uno.GND2']] }, 'The Red LED has no resistor, so it would burn out. Put one of 220 Ω between D13 and its A.'],
   ['an LED the wrong way round', swap(swap(LIGHT, ['r.2', 'led.A'], ['r.2', 'led.K']), ['led.K', 'uno.GND2'], ['led.A', 'uno.GND2']), 'The Red LED is the wrong way round, so it never lights. Swap A and K.'],
+  ['a motor with one lead', swap(ENCODER, ['driver.OUT2', 'left.M-'], null), 'The TT gear motor with encoder has nothing on M-, so it can’t turn.'],
+  ['an encoder with no power', swap(ENCODER, ['uno.5V', 'left.VCC'], null), 'The TT gear motor with encoder has nothing on VCC, so its encoder can’t work.'],
   ['half an LED', swap(LIGHT, ['led.K', 'uno.GND2'], null), 'The Red LED has nothing on K, so nothing flows through it.'],
   ['a motor on a pin of the board', plus(power, { left: 'tt-motor' }, [['uno.D9', 'left.M+'], ['uno.GND2', 'left.M-']]), 'The TT gear motor is straight on D9, which gives 0.04 A at most. It takes 1.5 A to start, so it needs a motor driver.'],
   ['two buzzers on one pin', plus(BUZZER, { second: 'buzzer-5v' }, [['uno.D6', 'second.+'], ['uno.GND2', 'second.-']]), 'What’s on D6 takes 0.06 A, and D6 gives 0.04 A at most. Use another pin for some of it.'],

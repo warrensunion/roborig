@@ -36,6 +36,45 @@ const task = TaskFile.parse({
   ],
 })
 
+describe('a route', () => {
+  const robot = (points: [number, number][]) => {
+    const at = [0, 0]
+    const state = { time: 0 }
+    const engine = { bodies: ['car.plate'], get time() { return state.time }, readPoses: (out: Float64Array) => out.set([at[0]!, at[1]!, 0.05, 1, 0, 0, 0]), speed: () => 0 } as unknown as PhysicsEngine
+    const tracker = new GoalTracker(TaskFile.parse({ ...task, objects: [], goals: [{ type: 'route', points, within: 0.05 }], timeLimit: 100 }), engine, 'car.plate')
+    return {
+      tracker,
+      go(x: number, y: number) {
+        const [x0, y0] = at as [number, number]
+        for (let i = 1; i <= 50; i++) {
+          at[0] = x0 + ((x - x0) * i) / 50
+          at[1] = y0 + ((y - y0) * i) / 50
+          state.time += 0.01
+          tracker.check(0.01)
+        }
+        return tracker.report()
+      },
+    }
+  }
+  const SQUARE: [number, number][] = [[1, 0], [1, 1], [0, 1], [0, 0]]
+  it('is done once every point has been passed, in order', () => {
+    const { go } = robot(SQUARE)
+    expect(go(1, 0).goals[0]).toMatchObject({ met: false, detail: 'passed 1 of 4 points on the way' })
+    go(1, 1)
+    expect(go(0, 1).outcome).toBe('running')
+    expect(go(0, 0)).toMatchObject({ outcome: 'passed' })
+  })
+  it('doesn’t count standing at the end, going the wrong way round or cutting a corner', () => {
+    expect(robot(SQUARE).go(0, 0).goals[0]!.detail).toBe('passed 0 of 4 points on the way')
+    const back = robot(SQUARE)
+    for (const [x, y] of [[0, 1], [1, 1], [1, 0]] as const) back.go(x, y)
+    expect(back.go(0, 0).goals[0]!.detail).toBe('passed 1 of 4 points on the way')
+    const cut = robot(SQUARE)
+    cut.go(0.9, 0)
+    expect(cut.go(1, 1).goals[0]!.detail).toBe('passed 0 of 4 points on the way')
+  })
+})
+
 it('never ends a run that has no goals', () => {
   const { state, engine } = world()
   const tracker = new GoalTracker(TaskFile.parse({ ...task, goals: [], timeLimit: 1 }), engine, 'arm.base')

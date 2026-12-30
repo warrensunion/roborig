@@ -17,6 +17,7 @@ function goalWords(g: Goal): string {
     case 'lifted': return `the ${g.object} has been ${cm(g.atLeast)} cm or more above its start for ${g.for} s, at least once`
     case 'inside': return `the centre of the ${g.object} is inside the ${g.of}`
     case 'resting': return `the ${g.object} has been slower than ${cm(g.below)} cm/s for ${g.for} s`
+    case 'route': return `the middle of the robot’s first part has passed within ${cm(g.within)} cm of each of these points on the floor, in this order: ${g.points.map(([x, y]) => `(${cm(x)}, ${cm(y)})`).join(', ')}`
     case 'released': return `no part of the robot touches the ${g.object}`
   }
 }
