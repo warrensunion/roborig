@@ -1,0 +1,225 @@
+{
+  "format": "roborig.part/1",
+  "id": "load-cell-5kg",
+  "name": "Load cell, 5 kg",
+  "category": "sensor",
+  "summary": "A metal bar that bends a hair under a load and gives a few millivolts for it. Bolt down one end and put the load on the other. It needs an HX711 to read it.",
+  "sources": {
+    "tal": {
+      "title": "TAL220B load cell datasheet",
+      "url": "https://cdn.sparkfun.com/assets/e/5/f/5/6/TAL220B.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "bar",
+      "mass": {
+        "value": 0.022,
+        "source": "derived",
+        "note": "Most of a 55 x 12.7 x 12.7 mm aluminium bar of 24 g"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.044,
+            0.0127,
+            0.0127
+          ],
+          "pos": [
+            -0.0055,
+            0,
+            0.01135
+          ],
+          "color": "#b9bdc4",
+          "finish": "metal"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.012,
+            0.012,
+            0.005
+          ],
+          "pos": [
+            -0.0185,
+            0,
+            0.0025
+          ],
+          "color": "#8d929b",
+          "finish": "metal"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.018,
+            0.0128,
+            0.0085
+          ],
+          "pos": [
+            0,
+            0,
+            0.01135
+          ],
+          "color": "#e9e6da",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "mass": {
+        "value": 0.004,
+        "source": "derived",
+        "note": "The rest of the bar, and a spacer"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.011,
+            0.0127,
+            0.0127
+          ],
+          "pos": [
+            0.022,
+            0,
+            0.01135
+          ],
+          "color": "#b9bdc4",
+          "finish": "metal"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.012,
+            0.012,
+            0.005
+          ],
+          "pos": [
+            0.0185,
+            0,
+            0.0202
+          ],
+          "color": "#8d929b",
+          "finish": "metal"
+        }
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "id": "bend",
+      "type": "fixed",
+      "parent": "bar",
+      "child": "end"
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "bar",
+      "kind": "flat",
+      "pos": [
+        -0.0185,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "load",
+      "body": "end",
+      "kind": "flat",
+      "pos": [
+        0.0185,
+        0,
+        0.0227
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "E+",
+      "kind": "analog",
+      "label": "E+ (red): supply",
+      "pos": [
+        0.0045,
+        0.0068,
+        0.0114
+      ],
+      "maxVolts": {
+        "value": 10,
+        "source": "tal",
+        "as": "Excitation 3 to 10 V"
+      }
+    },
+    {
+      "id": "E-",
+      "kind": "analog",
+      "label": "E- (black): supply",
+      "pos": [
+        0.0014999999999999996,
+        0.0068,
+        0.0114
+      ]
+    },
+    {
+      "id": "S+",
+      "kind": "analog",
+      "label": "S+ (green): signal",
+      "pos": [
+        -0.0015000000000000005,
+        0.0068,
+        0.0114
+      ]
+    },
+    {
+      "id": "S-",
+      "kind": "analog",
+      "label": "S- (white): signal",
+      "pos": [
+        -0.004500000000000001,
+        0.0068,
+        0.0114
+      ]
+    }
+  ],
+  "model": {
+    "type": "load-cell",
+    "params": {
+      "ratedKilograms": {
+        "value": 5,
+        "source": "tal",
+        "as": "5 kg version"
+      },
+      "outputRatio": {
+        "value": 0.001,
+        "source": "tal",
+        "as": "Rated output 1.0 ± 0.1 mV/V"
+      },
+      "zeroRatio": {
+        "value": 0.00004,
+        "source": "estimate",
+        "note": "Somewhere inside the ±0.1 mV/V the sheet allows, so a sketch has to take off what an empty scale reads"
+      },
+      "ohms": {
+        "value": 1000,
+        "source": "tal",
+        "as": "Input and output resistance 1000 Ω"
+      },
+      "safeOverload": {
+        "value": 1.2,
+        "source": "tal",
+        "as": "Safe overload 120%"
+      }
+    }
+  }
+}

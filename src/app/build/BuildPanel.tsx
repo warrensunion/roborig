@@ -21,7 +21,7 @@ import './build.css'
 
 const GROUPS: [string, PartFile['category'][]][] = [
   ['Frames', ['structure']], ['Boards and drivers', ['board', 'driver']], ['Motors and servos', ['motor', 'servo', 'transmission']],
-  ['Wheels', ['wheel']], ['Power', ['power']], ['Sensors', ['sensor']], ['Grippers', ['gripper']],
+  ['Wheels', ['wheel']], ['Power', ['power']], ['Sensors', ['sensor']], ['Lights and small parts', ['electronics']], ['Grippers', ['gripper']],
 ]
 const COLORS = [[CARRIES.ground, 'Black'], [CARRIES.supply, 'Red'], [CARRIES.board, 'Orange'], ['#e3c23f', 'Yellow'], ['#4f9d69', 'Green'], ['#3f7fc4', 'Blue'], ['#8e6bbf', 'Purple'], ['#c9ccd1', 'Grey']] as const
 const DRAG = 4

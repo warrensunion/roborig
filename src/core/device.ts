@@ -29,6 +29,16 @@ export interface Probe {
   read(): number
 }
 
+/** Something on the robot that a person's hand can work while it runs. */
+export interface Control {
+  /** "instance.name" */
+  id: string
+  label: string
+  /** `press` is 1 while it's held down and 0 when it's let go. `turn` goes from 0 to 100. */
+  kind: 'press' | 'turn'
+  value: number
+}
+
 export type Severity = 'info' | 'warning' | 'fault'
 
 export interface SignalOut {
@@ -68,6 +78,8 @@ export interface DeviceContext {
   after(seconds: number, run: () => void): void
   report(severity: Severity, message: string): void
   probe(name: string, label: string, unit: string, range: [number, number], read: () => number, extra?: Pick<Probe, 'mark' | 'fast' | 'sensed'>): void
+  /** A button or knob for a person to work. It has to act through the part, as a hand would: by force, or by what the part's own model feels. */
+  control(name: string, label: string, kind: Control['kind'], value: number, set: (value: number) => void): void
   /** Only usable once the run has started, not while the device is being made. */
   readonly physics: PhysicsEngine
 }

@@ -16,7 +16,7 @@ export const resistor: DeviceFactory = (ctx) => {
       hot = watts > ctx.param('watts') ? hot + dt : 0
       if (hot < PATIENCE || told) return
       told = true
-      ctx.report('warning', `It has to lose ${watts.toFixed(1)} W, and it can take ${ctx.param('watts')} W, so it would burn`)
+      ctx.report('fault', `It has to lose ${watts.toFixed(1)} W, and it can take ${ctx.param('watts')} W, so it would burn`)
     },
   }
 }

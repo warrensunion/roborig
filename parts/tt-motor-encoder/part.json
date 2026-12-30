@@ -1,0 +1,347 @@
+{
+  "format": "roborig.part/1",
+  "id": "tt-motor-encoder",
+  "name": "TT gear motor with encoder, 1:48",
+  "category": "motor",
+  "summary": "The yellow gear motor with a small board on its tail that counts its turns: 288 pulses a wheel turn on each of two wires, so a sketch can tell how far and which way it went.",
+  "sources": {
+    "sparkfun": {
+      "title": "DG01D-E datasheet, hosted by SparkFun",
+      "url": "https://cdn.sparkfun.com/assets/4/b/4/5/4/DG01D-E-sparkfun_Datasheet.pdf",
+      "accessed": "2026-12-30"
+    },
+    "product": {
+      "title": "SparkFun ROB-16413, hobby motor with encoder",
+      "url": "https://www.sparkfun.com/products/16413",
+      "accessed": "2026-12-30"
+    },
+    "adafruit": {
+      "title": "Adafruit 3777, DC gearbox motor (TT motor), with bench measurements",
+      "url": "https://www.adafruit.com/product/3777",
+      "accessed": "2026-12-22"
+    },
+    "pololu-l": {
+      "title": "Pololu forum: inductance and inertia of a micro metal gearmotor",
+      "url": "https://forum.pololu.com/t/moment-of-inertia-of-a-micro-metal-gearmotor/22344",
+      "accessed": "2026-12-22"
+    }
+  },
+  "bodies": [
+    {
+      "id": "case",
+      "mass": {
+        "value": 0.034,
+        "source": "estimate",
+        "note": "A plain TT motor weighs 30.6 g, plus about 4 g for the board, its plug and the magnet"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.037,
+            0.018,
+            0.022
+          ],
+          "pos": [
+            -0.0075,
+            0,
+            0
+          ],
+          "color": "#f2b631",
+          "finish": "plastic"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.01,
+          "length": 0.033,
+          "pos": [
+            -0.0425,
+            0,
+            0
+          ],
+          "color": "#c9ccd1",
+          "finish": "metal",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ]
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0012,
+            0.022,
+            0.026
+          ],
+          "pos": [
+            -0.0632,
+            0,
+            0
+          ],
+          "color": "#1c4f86",
+          "finish": "pcb",
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.0045,
+          "length": 0.003,
+          "pos": [
+            -0.0608,
+            0,
+            0
+          ],
+          "color": "#3a3d42",
+          "finish": "metal",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ],
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.006,
+            0.015,
+            0.0055
+          ],
+          "pos": [
+            -0.0665,
+            0,
+            -0.008
+          ],
+          "color": "#ece8dc",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    },
+    {
+      "id": "shaft",
+      "mass": {
+        "value": 0.001,
+        "source": "estimate",
+        "note": "Plastic output shaft"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.0027,
+          "length": 0.036,
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "color": "#f7f4ea",
+          "finish": "plastic",
+          "quat": [
+            0.7071067811865476,
+            -0.7071067811865476,
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "id": "shaft",
+      "type": "hinge",
+      "parent": "case",
+      "child": "shaft",
+      "axis": [
+        0,
+        1,
+        0
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "top",
+      "body": "case",
+      "kind": "tt-mount",
+      "pos": [
+        0,
+        0,
+        0.011
+      ],
+      "quat": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "shaftLeft",
+      "body": "shaft",
+      "kind": "tt-shaft",
+      "pos": [
+        0,
+        0.012,
+        0
+      ],
+      "quat": [
+        0.7071067811865476,
+        -0.7071067811865476,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "shaftRight",
+      "body": "shaft",
+      "kind": "tt-shaft",
+      "pos": [
+        0,
+        -0.012,
+        0
+      ],
+      "quat": [
+        0.7071067811865476,
+        0.7071067811865476,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "M+",
+      "kind": "power",
+      "pos": [
+        -0.0695,
+        0.00625,
+        -0.008
+      ]
+    },
+    {
+      "id": "M-",
+      "kind": "power",
+      "pos": [
+        -0.0695,
+        0.0037500000000000003,
+        -0.008
+      ]
+    },
+    {
+      "id": "GND",
+      "kind": "power",
+      "pos": [
+        -0.0695,
+        0.0012500000000000002,
+        -0.008
+      ]
+    },
+    {
+      "id": "VCC",
+      "kind": "power",
+      "pos": [
+        -0.0695,
+        -0.0012499999999999994,
+        -0.008
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "estimate",
+        "note": "The sheet shows it on 5 V and gives no maximum"
+      }
+    },
+    {
+      "id": "H1",
+      "kind": "logic",
+      "label": "H1: pulses",
+      "pos": [
+        -0.0695,
+        -0.00375,
+        -0.008
+      ]
+    },
+    {
+      "id": "H2",
+      "kind": "logic",
+      "label": "H2: pulses, a quarter behind or ahead",
+      "pos": [
+        -0.0695,
+        -0.00625,
+        -0.008
+      ]
+    }
+  ],
+  "model": {
+    "type": "encoder-gearmotor",
+    "params": {
+      "ratedVolts": {
+        "value": 6,
+        "source": "sparkfun",
+        "as": "Stall current at 6 V"
+      },
+      "noLoadSpeed": {
+        "value": 21.32,
+        "source": "derived",
+        "as": "140 rpm at 4.5 V",
+        "note": "The sheet gives 140 rpm at 4.5 V. This is the same motor at 6 V, with the same friction"
+      },
+      "noLoadAmps": {
+        "value": 0.15,
+        "source": "sparkfun",
+        "as": "No-load current 150 mA at 4.5 V"
+      },
+      "stallAmps": {
+        "value": 0.75,
+        "source": "sparkfun",
+        "as": "Stall current 750 mA at 6 V"
+      },
+      "stallTorque": {
+        "value": 0.0785,
+        "source": "adafruit",
+        "as": "0.8 kg·cm at 6 V",
+        "note": "Measured on a TT motor with the same gears. This motor’s own sheet says 0.15 N·m, which would need a gearbox that is 111% efficient"
+      },
+      "gearRatio": {
+        "value": 48,
+        "source": "sparkfun",
+        "as": "1:48"
+      },
+      "inductance": {
+        "value": 0.0006,
+        "source": "estimate",
+        "note": "Scaled from the L/R of similar small motors (0.14-0.19 ms); no TT measurement found"
+      },
+      "rotorInertia": {
+        "value": 1.7e-7,
+        "source": "estimate",
+        "note": "From an assumed rotor size; no TT measurement found"
+      },
+      "pulsesPerMotorTurn": {
+        "value": 6,
+        "source": "sparkfun",
+        "as": "n = 60 / (P x T), P is 6 for 1 round",
+        "note": "On each wire. The trace on the sheet, 897 Hz, fits this too"
+      },
+      "outputOhms": {
+        "value": 100,
+        "source": "estimate",
+        "note": "Not given"
+      },
+      "minVolts": {
+        "value": 3,
+        "source": "estimate",
+        "note": "Not given. The sheet only shows it on 5 V"
+      },
+      "sensorAmps": {
+        "value": 0.01,
+        "source": "estimate",
+        "note": "Two Hall sensors at about 5 mA each"
+      }
+    }
+  }
+}

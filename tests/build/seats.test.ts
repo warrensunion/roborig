@@ -161,7 +161,7 @@ describe('the other side', () => {
 describe('what a part with nowhere to go needs first', () => {
   it('names what holds it, and not things held the same way', () => {
     const says = (id: string, on = start) => needs(on, LIBRARY, LIBRARY.get(id)!)
-    expect(says('wheel-tt')).toBe('Goes on: TT gear motor, 1:48')
+    expect(says('wheel-tt')).toBe('Goes on: TT gear motor, 1:48, or TT gear motor with encoder, 1:48')
     expect(says('arm-turret')).toBe('Goes on: MG996R servo')
     expect(says('servo-mg996r')).toBe('Goes on: Arm base, or Arm turret')
     expect(says('gripper-bare')).toBe('Goes on: Forearm, 66 mm')

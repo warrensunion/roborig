@@ -74,6 +74,8 @@ function geoms(shape: Shape, name: string, attributes: string, meshes: string[])
 /** Collected while writing bodies, and written out after them. */
 interface Extras {
   meshes: string[]
+  /** Sensors for the force on each fixed joint. */
+  felt: string[]
   /** Names of the solid shapes that have a material, for friction pairs. */
   surfaces: { robot: Surface[]; objects: Surface[][] }
 }
@@ -107,7 +109,10 @@ const inertial = (at: Vec3, mass: number, inertia: readonly number[]) =>
 function robotBody(b: AssembledBody, children: Map<string, AssembledBody[]>, traits: ReadonlyMap<string, JointTraits>, pose: Pose, extras: Extras): string {
   const out: string[] = [`<body name="${text(b.name)}" pos="${list(pose.pos)}" quat="${list(pose.quat)}">`]
   if (b.parent === null) out.push('<freejoint name="root"/>')
-  if (b.joint) {
+  if (b.joint?.type === 'fixed') {
+    out.push(`<site name="${text(b.name)}"/>`)
+    extras.felt.push(`<force name="${text(b.name)}" site="${text(b.name)}"/>`)
+  } else if (b.joint) {
     const { joint } = b
     const name = `${b.instance}.${joint.id}`
     const t = traits.get(name)
@@ -156,7 +161,7 @@ export function writeModel(assembly: Assembly, traits: ReadonlyMap<string, Joint
 
   const root = assembly.bodies[0]!
 
-  const extras: Extras = { meshes: [], surfaces: { robot: [], objects: [] } }
+  const extras: Extras = { meshes: [], felt: [], surfaces: { robot: [], objects: [] } }
   const objects = world.objects.map((o) => {
     const shapes = [o.shape, ...o.more]
     const solid = shapes.filter((s) => s.collide)
@@ -185,5 +190,6 @@ ${robot}
 </worldbody>
 ${pairs(extras.surfaces)}
 ${gears.length ? `<equality>${gears.join('')}</equality>` : ''}
+${extras.felt.length ? `<sensor>${extras.felt.join('')}</sensor>` : ''}
 </mujoco>`
 }

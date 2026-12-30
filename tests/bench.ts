@@ -47,13 +47,15 @@ export function library(...extra: PartFile[]) {
   return new Map([...LIBRARY, ...[block, flywheel, supplyOf(6), ...extra].map((p) => [p.id, p] as const)])
 }
 
-type Rig = { parts: Record<string, string>; mounts: [string, string][]; wires: [string, string][]; firmware?: string; extra?: PartFile[]; task?: TaskFile; seed?: number }
+/** The port, what it goes on, and how far from the middle of that. */
+export type Mounts = [port: string, to: string, offset?: [number, number]][]
+type Rig = { parts: Record<string, string>; mounts: Mounts; wires: [string, string][]; firmware?: string; extra?: PartFile[]; task?: TaskFile; seed?: number }
 
 export function rig({ parts, mounts, wires, firmware, extra = [], task = emptyRoom, seed = 0 }: Rig): Promise<Simulation> {
   const robot = RobotFile.parse({
     format: 'roborig.robot/1', name: 'Rig', root: 'bench',
     parts: Object.fromEntries(Object.entries({ bench: 'bench', ...parts }).map(([id, part]) => [id, { part }])),
-    mounts: mounts.map(([port, to]) => ({ port, to })),
+    mounts: mounts.map(([port, to, offset = [0, 0]]) => ({ port, to, offset })),
     wires: wires.map(([from, to]) => ({ from, to })),
   })
   return Simulation.create({ robot, task, library: library(...extra), programs: firmware ? { uno: program(`tests/firmware/${firmware}.hex`) } : {}, seed })

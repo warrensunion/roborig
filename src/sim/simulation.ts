@@ -8,7 +8,7 @@ import { Switch } from '../circuits/elements.ts'
 import { Circuit, type Element } from '../circuits/solver.ts'
 import { Wiring } from '../circuits/wiring.ts'
 import { assemble, type Assembly, type PartLibrary } from '../core/assembly.ts'
-import type { Device, DeviceContext, JointTraits, Probe, Severity } from '../core/device.ts'
+import type { Control, Device, DeviceContext, JointTraits, Probe, Severity } from '../core/device.ts'
 import { param, type RobotFile, type TaskFile, type Vec3 } from '../core/format.ts'
 import type { PhysicsEngine } from '../core/physics.ts'
 import { Random } from '../core/random.ts'
@@ -57,6 +57,8 @@ interface Due { cycle: number; run: () => void }
 export class Simulation {
   readonly assembly: Assembly
   readonly probes: Probe[] = []
+  readonly controls: Control[] = []
+  private readonly hands = new Map<string, (value: number) => void>()
   /** Every group of two or more pins that are wired together. */
   readonly wires: readonly Wire[]
   readonly events: SimEvent[] = []
@@ -115,7 +117,7 @@ export class Simulation {
 
     this.task = vary(options.task, seed, this.assembly)
     const xml = writeModel(this.assembly, traits, { timestep: PHYSICS_STEP, start: this.task.start, objects: this.task.objects })
-    const joints = this.assembly.bodies.filter((b) => b.joint).map((b) => `${b.instance}.${b.joint!.id}`)
+    const joints = this.assembly.bodies.filter((b) => b.joint && b.joint.type !== 'fixed').map((b) => `${b.instance}.${b.joint!.id}`)
     this.physics = new MujocoEngine(mj, xml, this.assembly.bodies.map((b) => b.name), this.task.objects.map((o) => o.id), joints)
     this.goals = new GoalTracker(this.task, this.physics, this.assembly.bodies[0]!.name)
     this.started = true
@@ -174,6 +176,11 @@ export class Simulation {
       },
       report: (severity, message) => sim.report(severity, id, message),
       probe: (name, label, unit, range, read, extra) => sim.probes.push({ id: `${id}.${name}`, label, unit, range, read, ...extra }),
+      control(name, label, kind, value, set) {
+        const control: Control = { id: `${id}.${name}`, label, kind, value }
+        sim.controls.push(control)
+        sim.hands.set(control.id, (to) => set((control.value = Math.max(0, Math.min(kind === 'press' ? 1 : 100, to)))))
+      },
       get physics() {
         return sim.physics
       },
@@ -251,6 +258,13 @@ export class Simulation {
 
   sendSerial(text: string): void {
     this.board?.chip?.sendSerial(new TextEncoder().encode(text))
+  }
+
+  /** Works a button or knob, as a person's hand would. */
+  setControl(id: string, value: number): void {
+    const set = this.hands.get(id)
+    if (!set) throw new Error(`No control called "${id}"`)
+    if (Number.isFinite(value)) set(value)
   }
 
   probe(id: string): number {

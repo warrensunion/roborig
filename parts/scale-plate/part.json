@@ -1,0 +1,69 @@
+{
+  "format": "roborig.part/1",
+  "id": "scale-plate",
+  "name": "Scale plate, 100 mm",
+  "category": "structure",
+  "summary": "A square plate to weigh things on. It goes on the free end of a load cell, so that the cell sits under its middle.",
+  "sources": {},
+  "bodies": [
+    {
+      "id": "plate",
+      "mass": {
+        "value": 0.036,
+        "source": "estimate",
+        "note": "A 100 x 100 x 3 mm acrylic sheet, at 1.19 g/cm³"
+      },
+      "material": "acrylic",
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.1,
+            0.1,
+            0.003
+          ],
+          "pos": [
+            0,
+            0,
+            0.0015
+          ],
+          "color": "#bcd7e6",
+          "finish": "acrylic"
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "under",
+      "body": "plate",
+      "kind": "flat",
+      "pos": [
+        0.0185,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "top",
+      "body": "plate",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0.003
+      ],
+      "area": [
+        0.045,
+        0.045
+      ]
+    }
+  ],
+  "pins": []
+}

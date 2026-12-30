@@ -1,0 +1,211 @@
+{
+  "format": "roborig.part/1",
+  "id": "potentiometer-10k",
+  "name": "Potentiometer, 10 kΩ",
+  "category": "sensor",
+  "summary": "A knob that turns 280°. With 5 V and GND on its outer pins, the middle one gives a voltage that follows the knob.",
+  "sources": {
+    "bourns": {
+      "title": "Bourns PTV09 potentiometer datasheet",
+      "url": "https://www.bourns.com/docs/Product-Datasheets/PTV09.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "case",
+      "mass": {
+        "value": 0.0025,
+        "source": "estimate",
+        "note": "A small plastic body with three legs"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.0098,
+            0.0095,
+            0.0068
+          ],
+          "pos": [
+            0,
+            0,
+            0.0034
+          ],
+          "color": "#2c5d46",
+          "finish": "plastic"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.0035,
+          "length": 0.005,
+          "pos": [
+            0,
+            0,
+            0.0088
+          ],
+          "color": "#c9ccd1",
+          "finish": "metal",
+          "collide": false
+        }
+      ]
+    },
+    {
+      "id": "shaft",
+      "mass": {
+        "value": 0.001,
+        "source": "estimate",
+        "note": "Plastic shaft and a cap"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.0065,
+          "length": 0.01,
+          "pos": [
+            0,
+            0,
+            0.0168
+          ],
+          "color": "#24262b",
+          "finish": "plastic"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0055,
+            0.0012,
+            0.0006
+          ],
+          "pos": [
+            0.0033,
+            0,
+            0.0219
+          ],
+          "color": "#f2f2ee",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "id": "shaft",
+      "type": "hinge",
+      "parent": "case",
+      "child": "shaft",
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "range": [
+        -2.4435,
+        2.4435
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "case",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "knob",
+      "body": "shaft",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0.0218
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "1",
+      "kind": "analog",
+      "label": "1: to GND",
+      "pos": [
+        -0.0058,
+        0.0025,
+        0.002
+      ]
+    },
+    {
+      "id": "2",
+      "kind": "analog",
+      "label": "2: the wiper, to an analog pin",
+      "pos": [
+        -0.0058,
+        0,
+        0.002
+      ]
+    },
+    {
+      "id": "3",
+      "kind": "analog",
+      "label": "3: to 5 V",
+      "pos": [
+        -0.0058,
+        -0.0025,
+        0.002
+      ]
+    }
+  ],
+  "model": {
+    "type": "potentiometer",
+    "params": {
+      "ohms": {
+        "value": 10000,
+        "source": "bourns",
+        "as": "Standard resistance range 1 kΩ to 1 MΩ"
+      },
+      "travel": {
+        "value": 4.887,
+        "source": "derived",
+        "as": "Mechanical angle 280° ± 10°",
+        "note": "280° in radians"
+      },
+      "endShare": {
+        "value": 0.01,
+        "source": "bourns",
+        "as": "Residual resistance 1% maximum"
+      },
+      "friction": {
+        "value": 0.0049,
+        "source": "bourns",
+        "as": "Rotational torque 10 to 100 g·cm",
+        "note": "About the middle, 50 g·cm"
+      },
+      "inertia": {
+        "value": 0.000001,
+        "source": "estimate",
+        "note": "The fingers or lever on it. The knob’s own is far less"
+      },
+      "watts": {
+        "value": 0.05,
+        "source": "bourns",
+        "as": "Power rating 0.05 W"
+      },
+      "maxVolts": {
+        "value": 20,
+        "source": "bourns",
+        "as": "Maximum operating voltage 20 VDC"
+      }
+    }
+  }
+}

@@ -77,7 +77,7 @@ export function describeBuild(setup: Setup, sim: Simulation, sketches: ReadonlyM
     const range = b.joint!.range?.map((v) => (b.joint!.type === 'hinge' ? `${Math.round((v * 180) / Math.PI)}°` : `${cm(v)} cm`)).join(' to ')
     return `- ${b.name} ${b.joint!.type === 'slide' ? 'slides along' : 'turns about'} [${axis.join(', ')}]${range ? `, ${range}` : ''}`
   }
-  const moving = sim.assembly.bodies.filter((b) => b.joint && b.joint.type !== 'ball')
+  const moving = sim.assembly.bodies.filter((b) => b.joint && b.joint.type !== 'ball' && b.joint.type !== 'fixed')
 
   return [
     `TASK: ${task.ask}`,

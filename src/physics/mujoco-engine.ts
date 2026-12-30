@@ -21,6 +21,8 @@ export class MujocoEngine implements PhysicsEngine {
   private readonly data: MjData
   private readonly bodyIds = new Map<string, number>()
   private readonly joints = new Map<string, { qpos: number; dof: number }>()
+  /** Where each force reading starts. */
+  private readonly felt = new Map<string, number>()
   private readonly geomBody: Int32Array
   private readonly geomShade: Float32Array
   private readonly robotGeoms: number[] = []
@@ -31,7 +33,7 @@ export class MujocoEngine implements PhysicsEngine {
   /** For six-number results: a force and torque, or a turning speed and speed. */
   private readonly six: DoubleBuffer
   private steps = 0
-  private views!: { qpos: Float64Array; qvel: Float64Array; force: Float64Array; xpos: Float64Array; xquat: Float64Array; xmat: Float64Array }
+  private views!: { qpos: Float64Array; qvel: Float64Array; force: Float64Array; xpos: Float64Array; xquat: Float64Array; xmat: Float64Array; felt: Float64Array }
 
   /** `robotBodies` are the names from the assembly; `objects` are the task's object ids. */
   constructor(mj: MainModule, xml: string, robotBodies: readonly string[], objects: readonly string[], joints: readonly string[]) {
@@ -76,7 +78,7 @@ export class MujocoEngine implements PhysicsEngine {
   private get live() {
     if (!this.views?.qpos.length) {
       const d = this.data
-      this.views = { qpos: d.qpos, qvel: d.qvel, force: d.qfrc_applied, xpos: d.xpos, xquat: d.xquat, xmat: d.xmat }
+      this.views = { qpos: d.qpos, qvel: d.qvel, force: d.qfrc_applied, xpos: d.xpos, xquat: d.xquat, xmat: d.xmat, felt: d.sensordata }
     }
     return this.views
   }
@@ -108,6 +110,17 @@ export class MujocoEngine implements PhysicsEngine {
     const { dof } = this.joint(joint)
     this.live.force[dof]! += amount
     this.pushed.add(dof)
+  }
+
+  force(body: string): Vec3 {
+    let at = this.felt.get(body)
+    if (at === undefined) {
+      const found = this.mj.mj_name2id(this.model, this.mj.mjtObj.mjOBJ_SENSOR.value, body)
+      if (found < 0) throw new Error(`Nothing feels the force on "${body}"`)
+      this.felt.set(body, (at = this.model.sensor_adr[found] as number))
+    }
+    const { felt } = this.live
+    return [felt[at]!, felt[at + 1]!, felt[at + 2]!]
   }
 
   readPoses(out: Float32Array | Float64Array): void {
