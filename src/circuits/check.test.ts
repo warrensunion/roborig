@@ -62,7 +62,7 @@ describe('what would do damage', () => {
   it('more volts than a pin takes, on every part that gets them', () => {
     const at = (from: string, to: string) => plus(from, to).map((p) => p.pins.join())
     expect(at('battery.+', 'uno.5V')).toEqual(expect.arrayContaining(['uno.5V', 'driver.VCC', 'sensor.VCC']))
-    expect(plus('battery.+', 'uno.D3')).toEqual([{ severity: 'fault', pins: ['uno.D3'], message: 'The Arduino Uno R3 would get 8.0 V on D3, which takes 5.5 V at most.' }])
+    expect(plus('battery.+', 'uno.D3')).toEqual([{ severity: 'fault', pins: ['uno.D3'], message: 'The Arduino Uno R3 would get 8.0 V on D3, which takes 5.5 V at most. Remove the wire.' }])
   })
   it('a little too much is only a warning', () => {
     const four = { ...wallStopper.parts, battery: { part: 'battery-4xaa' } }
@@ -72,7 +72,7 @@ describe('what would do damage', () => {
     const parts = { ...wallStopper.parts, second: { part: 'battery-2s-18650' } }
     const mounts = [...wallStopper.mounts, { port: 'second.base', to: 'chassis.deck' }]
     const row = [...cut('battery.-').wires, ...wallStopper.wires.filter((w) => w.from === 'battery.-' || w.to === 'battery.-').map((w) => ({ from: 'second.-', to: w.from === 'battery.-' ? w.to : w.from })), { from: 'second.+', to: 'battery.-' }]
-    expect(wires(row, { parts, mounts })).toMatchObject([{ pins: ['driver.VM'], message: 'The TB6612FNG motor driver would get 16.1 V on VM, which takes 13.5 V at most.' }])
+    expect(wires(row, { parts, mounts })).toMatchObject([{ pins: ['driver.VM'], message: 'The TB6612FNG motor driver would get 16.1 V on VM, which takes 13.5 V at most. Use a battery with a lower voltage.' }])
   })
   it('two that differ, side by side', () => {
     const parts = { ...wallStopper.parts, second: { part: 'supply-5v-10a' } }

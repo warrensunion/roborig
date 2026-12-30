@@ -2,6 +2,18 @@
 
 Newest first. Each says what we chose, why, and what would change our mind.
 
+## December 30, 2026
+
+- **The wiring check only says "this would do damage" when something would burn.** Servos that overload the Uno's 5 V get a warning, because its
+  regulator shuts down and recovers. The page stops people before a run only for damage, and crying wolf would teach them to click past it.
+- **A robot's hand controls are forces.** Pressing a button in the page pushes on its cap, and turning a knob twists its shaft. Setting the
+  part's state directly would have been simpler and would have been the first shortcut in the project.
+- **The line sensor looks at five places, but only two each millisecond.** The middle one every time and the other four in turn. Each look costs
+  time, and nothing moves far in 4 ms.
+- **Solved circuits aren't remembered.** Keeping the slow half of recent solutions looked promising, but solving is only 1 to 3% of a run, and on the
+  line follower 83% of the matrices never come back, because encoder pulses cut time at odd moments. A robot with a far bigger circuit would
+  change our mind.
+
 ## December 26, 2026
 
 - **A build spec can be text, a spreadsheet, a Word document or a CAD assembly.** Warren was asked which, and said "it should be able to

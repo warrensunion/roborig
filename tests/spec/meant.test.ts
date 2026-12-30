@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { TaskFile } from '../../src/core/format.ts'
 import { LIBRARY } from '../../src/parts/library.ts'
 import { readLayout, wiresIn } from '../../src/spec/layout.ts'
-import { matchPart } from '../../src/spec/match.ts'
+import { matchPart, matchPin } from '../../src/spec/match.ts'
 import { shownAs, verdict } from '../../src/spec/say.ts'
 import { settle, type Answers } from '../../src/spec/settle.ts'
 import { draftFrom, readCsv } from '../../src/spec/sheet.ts'
@@ -186,6 +186,10 @@ describe('a small word', () => {
     expect(line(swap('left motor   chassis, motor left', 'left motor   chassis, on its left side'), 'on its left side')).toMatchObject({ state: 'ok' })
   })
   it('that joins two parts', () => {
+    for (const [s, id, more] of [['LED with 220 ohm resistor', 'led-red-5mm', '220 ohm resistor'], ['red LED, 220 ohm resistor', 'led-red-5mm', '220 ohm resistor'], ['5 kg load cell with HX711', 'load-cell-5kg', 'HX711'], ['push button + 10k resistor', 'button-6mm', '10k resistor']] as const) {
+      expect(matchPart(s, LIBRARY), s).toMatchObject({ state: 'check', part: { id }, note: expect.stringContaining(`Nothing was done with “${more}”`) })
+    }
+    expect(matchPart('TT motor with encoder', LIBRARY).part?.id).toBe('tt-motor-encoder')
     for (const s of ['TT motor / 63 mm wheel', 'TT motor, 63 mm wheel', 'TT motor; 63 mm wheel']) expect(matchPart(s, LIBRARY), s).toMatchObject({ state: 'check', part: { id: 'tt-motor' }, note: 'Read as the TT gear motor, 1:48. Nothing was done with “63 mm wheel”, so give that a line of its own.' })
     for (const s of ['wheel, 63 mm', 'TB6612FNG, motor driver', 'Arduino Uno, microcontroller board', 'TT motor, yellow, 1:48', 'HC-SR04, ultrasonic sensor']) expect(matchPart(s, LIBRARY).note ?? '', s).not.toContain('a line of its own')
   })
@@ -353,7 +357,7 @@ describe('never a match by mistake', () => {
     expect(mounts(under)).toEqual(mounts(read(WALL_STOPPER)))
   })
   it('keeps a part whose remark is crossed out', () => {
-    for (const s of ['- TB6612FNG ~~(was: L298N)~~', '- driver: TB6612FNG ~~- L298N~~']) expect(says(swap('driver       TB6612FNG', s)), s).toBe(MATCHES)
+    for (const s of ['- TB6612FNG ~~(was: L293D)~~', '- driver: TB6612FNG ~~- L293D~~']) expect(says(swap('driver       TB6612FNG', s)), s).toBe(MATCHES)
     for (const s of ['- TB6612FNG - ~~$4~~', 'TB6612FNG   ~~$4~~']) {
       const plan = swap('driver       TB6612FNG', s)
       expect(line(plan, '$4'), s).toMatchObject({ kind: 'part', state: 'check' })
@@ -502,5 +506,20 @@ describe('a list is known by the parts it’s about', () => {
   it('and a group’s name leaves a list alone when its parts are named after what they are', () => {
     const plan = sheet('Part,Name,Qty\nTwo-wheel chassis,Chassis,1\nTT motor,Left motor,1\nMechanical,,\nTT motor,Right motor,1\nHC-SR04,Sensor,1\n')
     expect(plan.findings.filter((f) => f.kind === 'part')).toHaveLength(4)
+  })
+})
+
+describe('what people call the pins of small parts', () => {
+  it.each([
+    ['led-red-5mm', { anode: 'A', '+': 'A', positive: 'A', 'long leg': 'A', cathode: 'K', '-': 'K', negative: 'K', 'short leg': 'K' }],
+    ['potentiometer-10k', { wiper: '2', middle: '2', 'centre pin': '2' }],
+    ['hx711', { DOUT: 'DT', data: 'DT', CLK: 'SCK', PD_SCK: 'SCK' }],
+    ['line-sensor', { AO: 'AOUT', DO: 'DOUT', A0: 'AOUT', D0: 'DOUT', DOUT: 'DOUT' }],
+  ] as const)('%s', (id, names) => {
+    for (const [says, pin] of Object.entries(names)) expect([says, matchPin(says, LIBRARY.get(id)!)]).toMatchObject([says, { state: 'ok', pin }])
+  })
+  it('means nothing on a part that has no such thing', () => {
+    expect(matchPin('wiper', LIBRARY.get('resistor-1k')!).pin).toBeNull()
+    expect(matchPin('anode', LIBRARY.get('uno-r3')!).pin).toBeNull()
   })
 })

@@ -30,10 +30,10 @@ describe('the wall stopper, from words', () => {
 
 describe('what it won’t guess', () => {
   it('names a part we don’t have, and doesn’t swap in another', () => {
-    const plan = read(WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver'))
-    const [part] = about(plan, 'L298N')
+    const plan = read(WALL_STOPPER.replace('TB6612FNG', 'L293D motor driver'))
+    const [part] = about(plan, 'L293D')
     expect(part?.state).toBe('ask')
-    expect(part?.note).toContain('L298N')
+    expect(part?.note).toContain('L293D')
     expect(part?.question?.choices.map((c) => c.value)).toContain('tb6612fng')
     expect(Object.values(plan.robot.parts).map((p) => p.part)).not.toContain('tb6612fng')
     // The wires to it wait for it, and say so.
@@ -72,11 +72,13 @@ describe('what it won’t guess', () => {
     expect(plan.findings[0]!.note?.toLowerCase()).toContain(odd)
   })
   it('says so when it goes by a loose description', () => {
-    const plan = read(WALL_STOPPER.replace('TB6612FNG', 'motor driver'))
-    expect(about(plan, 'motor driver')[0]).toMatchObject({ state: 'check' })
-    expect(plan.robot.parts.driver?.part).toBe('tb6612fng')
+    const plan = read(WALL_STOPPER.replace('HC-SR04', 'distance sensor'))
+    expect(about(plan, 'distance sensor')[0]).toMatchObject({ state: 'check' })
+    expect(plan.robot.parts.sensor?.part).toBe('hc-sr04')
   })
   it('asks which one, when there are several', () => {
+    const driver = about(read(WALL_STOPPER.replace('TB6612FNG', 'motor driver')), 'motor driver')[0]
+    expect([driver?.state, driver?.question?.choices.map((c) => c.value)]).toEqual(['ask', expect.arrayContaining(['drv8833', 'l298n', 'tb6612fng'])])
     const [part] = read('## Parts\nbattery: battery pack\n').findings
     expect(part?.state).toBe('ask')
     expect(part?.question?.choices.length).toBeGreaterThan(2)
@@ -124,7 +126,7 @@ describe('a line the robot can’t do as written', () => {
 describe('a part chosen for a line', () => {
   const chosen = (said: string, id: string) => read(WALL_STOPPER.replace('TB6612FNG', said), { 'part driver': id }).findings.find((f) => f.kind === 'part' && f.text.startsWith('driver'))!
   it('isn’t what the line says, if the line says something else', () => {
-    expect(chosen('L298N', 'tb6612fng')).toMatchObject({ state: 'ok', unlike: true, note: expect.stringContaining('instead of what the spec says') })
+    expect(chosen('L293D', 'tb6612fng')).toMatchObject({ state: 'ok', unlike: true, note: expect.stringContaining('instead of what the spec says') })
     expect(chosen('TB6612FNG', 'tb6612fng')).toMatchObject({ state: 'ok', unlike: false, note: null })
     expect(chosen('TB6612FNG', 'hc-sr04')).toMatchObject({ unlike: true })
   })
@@ -167,7 +169,7 @@ describe('an end or a side, with no distance', () => {
 
 describe('when nothing is left to answer', () => {
   it('nothing is left waiting', () => {
-    const DRIVER = WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver')
+    const DRIVER = WALL_STOPPER.replace('TB6612FNG', 'L293D motor driver')
     for (const [text, answers] of [
       [DRIVER, { 'part driver': '' }], [DRIVER.replace(/battery {6}under.*\n/, ''), { 'part driver': '', 'place battery': '' }],
       [WALL_STOPPER.replace('left motor   chassis, motor left', 'left motor   on a spring'), { 'place left motor': '' }],
@@ -183,7 +185,7 @@ describe('when nothing is left to answer', () => {
 })
 
 describe('answers', () => {
-  const spec = WALL_STOPPER.replace('TB6612FNG', 'L298N motor driver').replace('HC-SR04', 'HC-SR05').replace('driver STBY', 'driver XYZ')
+  const spec = WALL_STOPPER.replace('TB6612FNG', 'L293D motor driver').replace('HC-SR04', 'HC-SR05').replace('driver STBY', 'driver XYZ')
   it('finish the robot', () => {
     const first = read(spec)
     const answers = { 'part driver': 'tb6612fng', 'part sensor': 'hc-sr04' }
@@ -193,8 +195,8 @@ describe('answers', () => {
     const last = read(spec, { ...answers, [wire!.question!.key]: 'STBY' })
     expect(shape(last.robot)).toEqual(shape(ORIGINAL))
     // It still says what was swapped.
-    expect(about(last, 'L298N')[0]).toMatchObject({ state: 'ok' })
-    expect(about(last, 'L298N')[0]?.note).toContain('TB6612FNG')
+    expect(about(last, 'L293D')[0]).toMatchObject({ state: 'ok' })
+    expect(about(last, 'L293D')[0]?.note).toContain('TB6612FNG')
   })
   it('can leave a part out, and its wires go too', () => {
     const plan = read(spec, { 'part driver': '' })
@@ -202,7 +204,7 @@ describe('answers', () => {
     expect(about(plan, 'driver PWMA')[0]).toMatchObject({ state: 'out' })
   })
   it('that make no sense are asked again', () => {
-    expect(about(read(spec, { 'part driver': 'nonsense' }), 'L298N')[0]).toMatchObject({ state: 'ask' })
+    expect(about(read(spec, { 'part driver': 'nonsense' }), 'L293D')[0]).toMatchObject({ state: 'ask' })
   })
 })
 
@@ -242,7 +244,8 @@ describe('names that are easy to get wrong', () => {
   })
   it('doesn’t take a number in a summary for a part’s own', () => {
     // The TB6612's says an L298N loses more.
-    expect(read('## Parts\ndriver: L298N\n').findings[0]).toMatchObject({ state: 'ask', instances: [] })
+    const plan = read('## Parts\ndriver: L298N\n')
+    expect(plan.robot.parts.driver?.part).toBe('l298n')
   })
   it('counts parts, but leaves "2 x 18650" as one pack', () => {
     const plan = read('## Parts\n- Two-wheel chassis\n- 2x TT motor\n- 2 x 18650\n- 2x wheels\n')

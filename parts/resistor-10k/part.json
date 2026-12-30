@@ -1,0 +1,192 @@
+{
+  "format": "roborig.part/1",
+  "id": "resistor-10k",
+  "name": "Resistor, 10 kΩ",
+  "category": "electronics",
+  "summary": "Holds a pin high or low when nothing else does.",
+  "sources": {
+    "yageo": {
+      "title": "Yageo CFR carbon film resistors, hosted by SparkFun",
+      "url": "https://cdn.sparkfun.com/assets/a/9/3/0/e/yageo-cfr_datasheet.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "body",
+      "mass": {
+        "value": 0.0002,
+        "source": "estimate",
+        "note": "A quarter-watt resistor"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.0012,
+          "length": 0.0063,
+          "pos": [
+            0,
+            0,
+            0.0012
+          ],
+          "color": "#d9c08c",
+          "finish": "plastic",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ]
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.000275,
+          "length": 0.0126,
+          "pos": [
+            0,
+            0,
+            0.0012
+          ],
+          "color": "#c9ccd1",
+          "finish": "metal",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ],
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.00124,
+          "length": 0.0006,
+          "pos": [
+            -0.0019,
+            0,
+            0.0012
+          ],
+          "color": "#7a4a26",
+          "finish": "plastic",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ],
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.00124,
+          "length": 0.0006,
+          "pos": [
+            -0.0007999999999999999,
+            0,
+            0.0012
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ],
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.00124,
+          "length": 0.0006,
+          "pos": [
+            0.00030000000000000014,
+            0,
+            0.0012
+          ],
+          "color": "#e08a3c",
+          "finish": "plastic",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ],
+          "collide": false
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.00124,
+          "length": 0.0006,
+          "pos": [
+            0.0019,
+            0,
+            0.0012
+          ],
+          "color": "#c9a24a",
+          "finish": "plastic",
+          "quat": [
+            0.7071067811865476,
+            0,
+            0.7071067811865476,
+            0
+          ],
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "body",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "1",
+      "kind": "analog",
+      "pos": [
+        -0.006,
+        0,
+        0.0012
+      ]
+    },
+    {
+      "id": "2",
+      "kind": "analog",
+      "pos": [
+        0.006,
+        0,
+        0.0012
+      ]
+    }
+  ],
+  "model": {
+    "type": "resistor",
+    "params": {
+      "ohms": {
+        "value": 10000,
+        "source": "yageo",
+        "as": "1 Ω to 10 MΩ, ± 5%"
+      },
+      "watts": {
+        "value": 0.25,
+        "source": "yageo",
+        "as": "CFR-25, 1/4 W at 70 °C"
+      }
+    }
+  }
+}

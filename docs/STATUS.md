@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-26.
+Updated 2026-12-30.
 
 ## See it
 
@@ -9,7 +9,7 @@ Install and start:
     npm install
     npm run dev
 
-Open http://localhost:5173 and press Run. The robot drives to the wall and stops. Open **Pick up the wood** to see the arm find a block and drop it in a bin, or **Brown-out** to see weak batteries reset the Uno. Click a part to see its datasheet numbers; click the battery to swap it. Open **Import** and press **Try the sample bracket** to put a CAD part on the robot.
+Open http://localhost:5173 and press Run. The robot drives to the wall and stops. Open **Line follower** to see one drive round a loop of black tape, **Pick up the wood** to see the arm find a block and drop it in a bin, or **Brown-out** to see weak batteries reset the Uno. Click a part to see its datasheet numbers; click the battery to swap it. Open **Import** and press **Try the sample bracket** to put a CAD part on the robot.
 
 To make your own part, open **Pick up the can**, then **Shapes**, then **Notched finger**. Change it, press **Use it**, choose the left jaw, **Use the underside**, **Put it on**, and Run. **World** adds things of your own around the robot.
 
@@ -38,10 +38,16 @@ Without the browser: `node scripts/run.ts examples/wall-stopper --serial`. Tests
 - Your own robot, from a build spec: the wall stopper, written down by an agent that hadn't seen ours, comes in with the same parts, places and wires,
   and stops before the wall like the original. Guesses, missing wires and unknown parts are pointed out. Details in
   [its results](swarm/results/11-build-specs.md).
+- Sensors, lights and more power: an L298N and a DRV8833, a motor with an encoder, a line sensor, a potentiometer, a button, a load cell with its
+  HX711, an LED, a buzzer, resistors and a 2S LiPo. A line follower made of them laps 3.3 m of tape in about 21 s, never more than 8 mm off it. Buttons and
+  knobs are worked by hand in the page, while the robot runs. Details in [the results](swarm/results/07-sensors-and-power.md).
+- The wiring check catches what would burn a part, such as an LED with no resistor, and what would leave a robot dead, such as an empty pin or grounds that aren't
+  joined. It says what to do about each.
 - Your own objects: add boxes, balls, cylinders, ramps or any part you made to the world, drag them about, and swap one for the thing the
   robot is meant to pick up.
 - Brown-out: motor load sags the battery, the 5 V rail falls below 2.7 V, and the chip resets and restarts.
-- Parts checked against datasheets or hand calculations: TT motor, TB6612FNG, 4 x AA pack, HC-SR04, and the SG90, MG90S and MG996R servos.
+- Parts checked against datasheets or hand calculations: TT motor, TB6612FNG, 4 x AA pack, HC-SR04, the SG90, MG90S and MG996R servos, and everything
+  in the line about sensors above.
 - Three MG996Rs on the Uno's own 5 V pin reset it. Three SG90s only pull it down to 3.84 V, which matches the hand calculation.
 - Upload, clicked through in the browser: compiles, runs, and passes at the same 3.64 s as the headless run.
 - Sketches can use Arduino's Servo library. Its pulses on the emulated chip are within 6 µs of 544, 1472 and 2400 µs.
@@ -50,12 +56,12 @@ Without the browser: `node scripts/run.ts examples/wall-stopper --serial`. Tests
 
 ## Speed on this laptop
 
-The wall stopper, on December 24 with other programs holding the CPU at 100%. **We haven't had a quiet moment to measure it properly yet.** Repeat it with `npm run heavy -- node scripts/speed.ts`, which also prints how busy the computer was.
+The wall stopper, on December 30 with the CPU 80 to 98% busy, mostly with other programs. **We haven't had a quiet moment to measure it properly yet.** Repeat it with `npm run heavy -- node scripts/speed.ts`, which also prints how busy the computer was.
 
 | Where | Real time | For each second of CPU it got |
 |---|---|---|
-| Node, steady running | 1.3x | 2.3x |
-| The app, with the 3D view open | about 0.9x | not measured |
+| Node, steady running | 2.9x | 3.1x |
+| The app, with the 3D view open (line follower) | 1x, which is as fast as it goes | not measured |
 
 On a quiet computer the Node figure should land near the last column. That's an expectation, not a measurement. Job 02 is there to raise it, because the chip emulator is most of the work.
 
@@ -63,7 +69,7 @@ On a quiet computer the Node figure should land near the last column. That's an 
 
 - **No spec of Warren's own has been tried.** The ones it reads so far were written by us or by agents, and real ones will have surprises. Prose and
   PDFs go through Claude Code, which hasn't been tried on a real PDF.
-- You can only build from the parts here, plus shapes you draw or import. Goals of your own aren't there either: pick one of the three tasks, or the
+- You can only build from the parts here, plus shapes you draw or import. Goals of your own aren't there either: pick one of the four tasks, or the
   open floor.
 - The rest of the work is written up as jobs in [swarm/](swarm/README.md), done one after another rather than all at once. [QUEUE.md](swarm/QUEUE.md) says which are done.
 - AI is an empty tab, hidden unless the address ends in `?panels`.
@@ -72,7 +78,7 @@ On a quiet computer the Node figure should land near the last column. That's an 
 ## Known differences from reality
 
 - The chip runs normally between 2.7 V and 4.5 V. A real Uno at 16 MHz is outside its rating there and may misbehave.
-- AA cell voltage is a straight line against charge, and motor rotor inertia and inductance are estimates. Each is marked in its part file.
+- Motor rotor inertia and inductance are estimates, marked in the part files. AA voltage follows a measured discharge curve, but a cold or old cell is lower.
 - Gear losses are judged on current averaged over 10 ms. There is no backlash, so a real arm will wobble a little more than this one.
 - How stiffly a servo holds its angle, and how it slows itself down, are estimates. No datasheet gives either.
 - How far an MG996R turns: its maker says 159°, its datasheet about 120°. We use 159°. The arm leans past what the shorter figure allows, though refitting two horns would fix that.
@@ -81,7 +87,10 @@ On a quiet computer the Node figure should land near the last column. That's an 
 - The Uno's regulator limits its current but never overheats. A real one shuts down when hot.
 - An imported part collides as 32 convex pieces at most, and weighs as if it were solid. The app says how far the pieces are from the real shape.
 - Printed plastic on steel has a friction of 0.3 here. We found no measured figure, so it's set low on purpose. The can's 350 g is also our estimate.
-- How light a surface looks to a sensor comes from its drawn colour. Real sensors use infrared, where some black things are bright.
+- How light a surface looks to a sensor comes from its drawn colour. Real sensors use infrared, where some black things are bright. Sunlight and lamps
+  don't disturb the line sensor here, and they do a real one.
+- The DRV8833 has no current limit or fault pin here. The L298N's 5 V jumper is always on, so its motor supply stops at 12 V.
+- A load cell reads in a straight line, with noise. A real one also drifts with temperature and creeps under a steady load.
 
 ## Open questions for Warren
 

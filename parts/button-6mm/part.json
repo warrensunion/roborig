@@ -1,0 +1,209 @@
+{
+  "format": "roborig.part/1",
+  "id": "button-6mm",
+  "name": "Push button, 6 mm",
+  "category": "sensor",
+  "summary": "Joins its two sides while it’s pushed with about 100 g. On the front of a robot it’s a bumper. Its contacts bounce for a few milliseconds, as real ones do.",
+  "sources": {
+    "omron": {
+      "title": "Omron B3F tactile switch datasheet, B3F-1000",
+      "url": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "case",
+      "mass": {
+        "value": 0.0002,
+        "source": "omron",
+        "as": "Weight approx. 0.25 g",
+        "note": "Less 0.05 g for the cap"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.006,
+            0.006,
+            0.0034
+          ],
+          "pos": [
+            0,
+            0,
+            0.0017
+          ],
+          "color": "#1e2024",
+          "finish": "plastic"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0056,
+            0.0056,
+            0.0002
+          ],
+          "pos": [
+            0,
+            0,
+            0.0035
+          ],
+          "color": "#c9ccd1",
+          "finish": "metal",
+          "collide": false
+        }
+      ]
+    },
+    {
+      "id": "cap",
+      "mass": {
+        "value": 0.00005,
+        "source": "estimate",
+        "note": "A plastic pin"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.00175,
+          "length": 0.0008,
+          "pos": [
+            0,
+            0,
+            0.0039
+          ],
+          "color": "#d8452e",
+          "finish": "plastic"
+        }
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "id": "press",
+      "type": "fixed",
+      "parent": "case",
+      "child": "cap"
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "case",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "back",
+      "body": "case",
+      "kind": "flat-edge",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "1",
+      "kind": "analog",
+      "label": "1: one side",
+      "pos": [
+        0.0035,
+        0.00225,
+        0.0005
+      ]
+    },
+    {
+      "id": "2",
+      "kind": "analog",
+      "label": "2: one side",
+      "pos": [
+        -0.0035,
+        0.00225,
+        0.0005
+      ]
+    },
+    {
+      "id": "3",
+      "kind": "analog",
+      "label": "3: the other side",
+      "pos": [
+        0.0035,
+        -0.00225,
+        0.0005
+      ]
+    },
+    {
+      "id": "4",
+      "kind": "analog",
+      "label": "4: the other side",
+      "pos": [
+        -0.0035,
+        -0.00225,
+        0.0005
+      ]
+    }
+  ],
+  "ties": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "3",
+      "4"
+    ]
+  ],
+  "model": {
+    "type": "push-button",
+    "params": {
+      "pressForce": {
+        "value": 0.98,
+        "source": "omron",
+        "as": "Operating force 0.98 ± 0.29 N"
+      },
+      "releaseForce": {
+        "value": 0.2,
+        "source": "omron",
+        "as": "Releasing force 0.2 N minimum"
+      },
+      "bounceSeconds": {
+        "value": 0.005,
+        "source": "omron",
+        "as": "Bounce time 5 ms maximum"
+      },
+      "maxAmps": {
+        "value": 0.05,
+        "source": "omron",
+        "as": "1 to 50 mA, 3 to 24 VDC"
+      },
+      "giveSeconds": {
+        "value": 0.03,
+        "source": "estimate",
+        "note": "Stands in for the 0.25 mm the cap travels, which ours doesn’t. Set so a robot that’s pushing against a wall holds it shut"
+      },
+      "contactOhms": {
+        "value": 0.1,
+        "source": "omron",
+        "as": "Contact resistance 100 mΩ maximum"
+      }
+    }
+  }
+}

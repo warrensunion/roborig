@@ -92,7 +92,8 @@ export const Body = z.strictObject({
 
 export const Joint = z.strictObject({
   id: Id,
-  type: z.enum(['hinge', 'slide', 'ball']),
+  /** `fixed` doesn't move. It's for a piece whose part feels the force on it, such as the cap of a button. */
+  type: z.enum(['hinge', 'slide', 'ball', 'fixed']),
   parent: Id,
   child: Id,
   pos: Vec3.default([0, 0, 0]),
@@ -129,7 +130,7 @@ export const PartFile = z.strictObject({
   format: z.literal('roborig.part/1'),
   id: Id,
   name: z.string(),
-  category: z.enum(['structure', 'board', 'driver', 'motor', 'servo', 'wheel', 'sensor', 'power', 'transmission', 'gripper', 'repulsor', 'custom']),
+  category: z.enum(['structure', 'board', 'driver', 'motor', 'servo', 'wheel', 'sensor', 'power', 'transmission', 'gripper', 'repulsor', 'electronics', 'custom']),
   summary: z.string(),
   sources: z.record(z.string(), Source),
   bodies: z.array(Body).min(1),
@@ -205,6 +206,8 @@ export const Goal = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('resting'), object: z.string(), below: z.number(), for: z.number() }),
   /** No part of the robot is touching the object. */
   z.strictObject({ type: z.literal('released'), object: z.string() }),
+  /** The middle of the robot's first part passed this near each of these points on the floor, one after the other. */
+  z.strictObject({ type: z.literal('route'), points: z.array(z.tuple([z.number(), z.number()])).min(1), within: z.number() }),
 ])
 export type Goal = z.infer<typeof Goal>
 

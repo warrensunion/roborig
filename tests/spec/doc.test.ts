@@ -66,9 +66,9 @@ describe('the tools for Claude Code', () => {
   })
   it('say what a spec is missing, in words', async () => {
     expect((await text('check_spec', { text: WALL_STOPPER })).text).toMatch(/10 parts placed and 20 wires.*0 to check, 0 need an answer/)
-    const odd = await text('check_spec', { text: WALL_STOPPER.replace('TB6612FNG', 'L298N').replace('uno D9          driver STBY\n', '') })
+    const odd = await text('check_spec', { text: WALL_STOPPER.replace('TB6612FNG', 'L293D').replace('uno D9          driver STBY\n', '') })
     expect(odd).toMatchObject({ failed: false })
-    expect(odd.text).toMatch(/line 12 \(needs an answer\): driver +L298N/)
+    expect(odd.text).toMatch(/line 12 \(needs an answer\): driver +L293D/)
     expect(await text('check_spec', { text: 'x'.repeat(500_000) }).then((r) => r.failed, () => true)).toBe(true)
   })
   it('never print anything but protocol messages', () => expect(client.noise).toEqual([]))

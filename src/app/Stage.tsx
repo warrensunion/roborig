@@ -29,6 +29,7 @@ export function Stage({ session, picked, wire, building, onPick, onPickWire, onS
       s.setPoses(poses)
       const sonar = traces.probes.findIndex((p) => p.id.endsWith('.distance'))
       if (sonar >= 0) s.setSonar(traces.latest(sonar) ?? 0)
+      traces.probes.forEach(({ id }, i) => id.endsWith('.light') && s.setLight(id.slice(0, id.indexOf('.')), traces.latest(i) ?? 0))
     }
     session.onArrange = (arranging) => s.arrange(arranging)
     s.arrange(session.arranging)

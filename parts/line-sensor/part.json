@@ -1,0 +1,260 @@
+{
+  "format": "roborig.part/1",
+  "id": "line-sensor",
+  "name": "Infrared line sensor, TCRT5000",
+  "category": "sensor",
+  "summary": "Shines infrared light down and measures what comes back, to tell a black line from a white floor. Works best 2 to 5 mm above the floor. AOUT and DOUT are high over black.",
+  "sources": {
+    "waveshare": {
+      "title": "Waveshare Infrared Reflective Sensor, schematic with a TCRT5000. Their wiki page names an ST188 instead",
+      "url": "https://files.waveshare.com/upload/9/98/Infrared-Reflective-Sensor-Schematic.pdf",
+      "accessed": "2026-12-30"
+    },
+    "vishay": {
+      "title": "Vishay TCRT5000 datasheet",
+      "url": "https://www.vishay.com/docs/83760/tcrt5000.pdf",
+      "accessed": "2026-12-30"
+    },
+    "note": {
+      "title": "Vishay, Application of Optical Sensors, Reflective Mode",
+      "url": "https://www.vishay.com/docs/80107/80107.pdf",
+      "accessed": "2026-12-30"
+    },
+    "wiki": {
+      "title": "Waveshare Infrared Reflective Sensor, wiki page",
+      "url": "https://www.waveshare.com/wiki/Infrared_Reflective_Sensor",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "board",
+      "mass": {
+        "value": 0.003,
+        "source": "estimate",
+        "note": "A 25 x 16 mm board with a 0.23 g sensor and a trimmer"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.025,
+            0.0159,
+            0.0016
+          ],
+          "pos": [
+            0,
+            0,
+            0.0008
+          ],
+          "color": "#1c4f86",
+          "finish": "pcb"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0102,
+            0.0058,
+            0.007
+          ],
+          "pos": [
+            0.0055,
+            0,
+            0.0051
+          ],
+          "color": "#1f2023",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "sphere",
+          "radius": 0.0019,
+          "pos": [
+            0.0081,
+            0,
+            0.0073
+          ],
+          "color": "#5b7fb4",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "sphere",
+          "radius": 0.0019,
+          "pos": [
+            0.0029,
+            0,
+            0.0073
+          ],
+          "color": "#2a1c1c",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0066,
+            0.0066,
+            0.0048
+          ],
+          "pos": [
+            -0.0055,
+            0.0035,
+            0.004
+          ],
+          "color": "#2f6db5",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0102,
+            0.0025
+          ],
+          "pos": [
+            -0.0112,
+            0,
+            0.0029
+          ],
+          "color": "#101113",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "board",
+      "kind": "flat",
+      "pos": [
+        0.0055,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "VCC",
+      "kind": "power",
+      "pos": [
+        -0.0125,
+        0.00381,
+        0.0029
+      ],
+      "maxVolts": {
+        "value": 5.3,
+        "source": "wiki",
+        "as": "Operating voltage 3.0 to 5.3 V"
+      }
+    },
+    {
+      "id": "GND",
+      "kind": "power",
+      "pos": [
+        -0.0125,
+        0.0012699999999999999,
+        0.0029
+      ]
+    },
+    {
+      "id": "DOUT",
+      "kind": "logic",
+      "label": "DOUT: high over black, past the trimmer’s level",
+      "pos": [
+        -0.0125,
+        -0.0012700000000000003,
+        0.0029
+      ]
+    },
+    {
+      "id": "AOUT",
+      "kind": "analog",
+      "label": "AOUT: higher over darker",
+      "pos": [
+        -0.0125,
+        -0.00381,
+        0.0029
+      ]
+    }
+  ],
+  "model": {
+    "type": "reflective-sensor",
+    "params": {
+      "minVolts": {
+        "value": 3,
+        "source": "wiki",
+        "as": "Operating voltage 3.0 to 5.3 V"
+      },
+      "lampOhms": {
+        "value": 100,
+        "source": "waveshare",
+        "as": "R1 100 Ω, in line with the infrared LED"
+      },
+      "pullOhms": {
+        "value": 10000,
+        "source": "waveshare",
+        "as": "R2 10 kΩ, from the transistor to VCC, and the same on DOUT"
+      },
+      "lampVolts": {
+        "value": 1.2,
+        "source": "vishay",
+        "as": "Forward voltage about 1.2 V at 38 mA, figure 2"
+      },
+      "fullVolts": {
+        "value": 0.1,
+        "source": "estimate",
+        "note": "The transistor all the way on. The sheet gives 0.4 V maximum"
+      },
+      "coupling": {
+        "value": 0.06,
+        "source": "note",
+        "as": "Coupling factor 6% for the TCRT5000",
+        "note": "Transistor current for each amp in the LED, off Kodak white card at the best distance"
+      },
+      "cardShade": {
+        "value": 0.9,
+        "source": "note",
+        "as": "Kodak neutral card, white side, 90% reflection"
+      },
+      "blackShare": {
+        "value": 0.07,
+        "source": "note",
+        "as": "Photocopy black 7%, next to white card",
+        "note": "Even the blackest thing here sends this much back, since black inks and tapes do in infrared"
+      },
+      "spotRadius": {
+        "value": 0.00095,
+        "source": "derived",
+        "as": "Switching distance 1.9 mm",
+        "note": "Set so that an edge takes 1.9 mm to pass, which is the switching distance the note gives at its narrowest"
+      },
+      "eyeHeight": {
+        "value": 0.0086,
+        "source": "derived",
+        "as": "7 mm high",
+        "note": "A 7 mm sensor on a 1.6 mm board"
+      },
+      "reach": {
+        "value": 0.06,
+        "source": "estimate",
+        "note": "Past this, less than 2% comes back"
+      },
+      "trim": {
+        "value": 0.5,
+        "source": "estimate",
+        "note": "The trimmer in the middle. Turn it to suit the floor"
+      }
+    }
+  }
+}

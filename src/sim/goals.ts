@@ -41,6 +41,8 @@ export class GoalTracker {
   private travelled = 0
   private stillFor = 0
   private readonly touched = new Set<string>()
+  /** How many points of each route have been passed. */
+  private readonly passed = new Map<Goal, number>()
   private readonly watched = new Map<string, Watch>()
   private readonly rootBody: string
   private final: GoalReport | null = null
@@ -69,6 +71,10 @@ export class GoalTracker {
     if (this.final || !this.task.goals.length) return
     this.physics.readPoses(this.poses)
     this.travelled = Math.max(this.travelled, Math.hypot(this.poses[this.root * 7]! - this.start[0], this.poses[this.root * 7 + 1]! - this.start[1]))
+    for (const g of this.task.goals) if (g.type === 'route') {
+      const next = g.points[this.passed.get(g) ?? 0]
+      if (next && Math.hypot(this.poses[this.root * 7]! - next[0], this.poses[this.root * 7 + 1]! - next[1]) <= g.within) this.passed.set(g, (this.passed.get(g) ?? 0) + 1)
+    }
     const limit = this.task.goals.find((g) => g.type === 'stopped')?.below ?? 0
     this.stillFor = this.physics.speed(this.rootBody) < limit ? this.stillFor + dt : 0
     for (const g of this.task.goals) if (g.type === 'no-touch' && this.physics.gap(g.object, 0.01) <= 0) this.touched.add(g.object)
@@ -124,6 +130,10 @@ export class GoalTracker {
         // Robot bodies are named "instance.body". Nothing else has a dot.
         const met = !this.physics.touching(goal.object).some((other) => other.includes('.'))
         return { goal, met, detail: met ? `let go of the ${goal.object}` : `still touching the ${goal.object}` }
+      }
+      case 'route': {
+        const passed = this.passed.get(goal) ?? 0
+        return { goal, met: passed === goal.points.length, detail: `passed ${passed} of ${goal.points.length} points on the way` }
       }
       case 'no-touch': {
         const hit = this.touched.has(goal.object)

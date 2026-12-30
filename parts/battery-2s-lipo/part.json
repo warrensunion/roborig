@@ -1,0 +1,166 @@
+{
+  "format": "roborig.part/1",
+  "id": "battery-2s-lipo",
+  "name": "2S LiPo, 1000 mAh",
+  "category": "power",
+  "summary": "Two lithium polymer cells in a soft pack: 8.2 V full. Light, and able to give far more current than a small robot asks for. Never run it below 3 V a cell.",
+  "sources": {
+    "sparkfun": {
+      "title": "SparkFun PRT-11855, 7.4 V 1000 mAh lithium battery",
+      "url": "https://www.sparkfun.com/products/11855",
+      "accessed": "2026-12-30"
+    },
+    "chen": {
+      "title": "Chen and Rincon-Mora 2006, battery electrical model",
+      "url": "https://rincon-mora.gatech.edu/publicat/jrnls/tec05_batt_mdl.pdf",
+      "accessed": "2026-12-22"
+    },
+    "rc": {
+      "title": "RC Helicopter Fun, LiPo batteries",
+      "url": "https://www.rchelicopterfun.com/lipo-batteries.html",
+      "accessed": "2026-12-30"
+    },
+    "resistance": {
+      "title": "RC Helicopter Fun, LiPo internal resistance",
+      "url": "https://www.rchelicopterfun.com/lipo-internal-resistance.html",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "pack",
+      "mass": {
+        "value": 0.085,
+        "source": "sparkfun",
+        "as": "85 g"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.07,
+            0.035,
+            0.018
+          ],
+          "pos": [
+            0,
+            0,
+            0.009
+          ],
+          "color": "#2b4fa3",
+          "finish": "plastic"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.034,
+            0.0352,
+            0.0181
+          ],
+          "pos": [
+            0.004,
+            0,
+            0.00905
+          ],
+          "color": "#e8eaee",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.004,
+            0.02,
+            0.008
+          ],
+          "pos": [
+            -0.037,
+            0,
+            0.009
+          ],
+          "color": "#17181a",
+          "finish": "rubber",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "pack",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "+",
+      "kind": "power",
+      "pos": [
+        -0.039,
+        0.006,
+        0.009
+      ]
+    },
+    {
+      "id": "-",
+      "kind": "power",
+      "pos": [
+        -0.039,
+        -0.006,
+        0.009
+      ]
+    }
+  ],
+  "model": {
+    "type": "battery",
+    "params": {
+      "cells": {
+        "value": 2,
+        "source": "sparkfun",
+        "as": "7.4 V 2-cell pack"
+      },
+      "capacity": {
+        "value": 3600,
+        "source": "sparkfun",
+        "as": "1000 mAh"
+      },
+      "cellOhms": {
+        "value": 0.015,
+        "source": "estimate",
+        "note": "No figure for this pack. New cells of about 5 Ah measure 1 to 4 mΩ and ones of 0.1 to 0.2 Ah about 150 mΩ. Resistance falls as capacity grows, which puts 1 Ah between 12 and 22 mΩ"
+      },
+      "contactOhms": {
+        "value": 0.01,
+        "source": "estimate",
+        "note": "Soldered leads and a Deans plug"
+      },
+      "charge": {
+        "value": 1,
+        "source": "estimate",
+        "note": "Charged. The curve is one measured on small polymer cells, and tops out at 4.10 V a cell where a charger stops at 4.20 V"
+      },
+      "minCellVolts": {
+        "value": 3,
+        "source": "rc",
+        "as": "Never below 3 V a cell under load"
+      },
+      "maxAmps": {
+        "value": 25,
+        "source": "sparkfun",
+        "as": "25C continuous discharge rate"
+      }
+    }
+  }
+}

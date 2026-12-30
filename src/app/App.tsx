@@ -6,6 +6,7 @@ import { boardOf, instanceOf, isEmpty } from './build/robot.ts'
 import { useBuild } from './build/useBuild.ts'
 import { Editor } from './Editor.tsx'
 import { EXAMPLES } from './examples.ts'
+import { Hands } from './Hands.tsx'
 import { PANELS } from './panels.ts'
 import { PartCard } from './PartCard.tsx'
 import { Scope } from './Scope.tsx'
@@ -103,7 +104,7 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
     const onKey = (e: KeyboardEvent) => {
       // Keys belong to whatever covers the bench.
       if (covered || !(e.target instanceof Element)) return
-      const writing = e.target.closest('input:not([inputmode="decimal"], [type="checkbox"]), textarea, [contenteditable]')
+      const writing = e.target.closest('input:not([inputmode="decimal"], [type="checkbox"], [type="range"]), textarea, [contenteditable]')
       const typing = writing || e.target.closest('input, select')
       // A number or a choice has no undo of its own worth having.
       if ((e.ctrlKey || e.metaKey) && !writing && (e.code === 'KeyZ' || e.code === 'KeyY')) {
@@ -124,7 +125,8 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
         find?.select()
         return
       }
-      if (typing) return
+      // A slider only wants the keys that move it.
+      if (typing && !(e.target.matches('[type="range"]') && (e.code === 'Space' || e.code === 'KeyR'))) return
       if (building && (e.code === 'Delete' || e.code === 'Backspace')) {
         if (wire) build.cut(wire)
         else if (picked) build.remove(picked)
@@ -197,7 +199,10 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
             requestAnimationFrame(() => requestAnimationFrame(() => scene?.lookAt(pin)))
           }} /> : <Events state={state} checked={building && build.movable} />}
         </div>
-        <Transport session={session} state={state} />
+        <div>
+          <Hands session={session} state={state} />
+          <Transport session={session} state={state} />
+        </div>
         <Scope session={session} state={state} wire={build.graphed} onStop={() => build.graph(null)} />
       </main>
       <div className="right">

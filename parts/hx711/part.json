@@ -1,0 +1,274 @@
+{
+  "format": "roborig.part/1",
+  "id": "hx711",
+  "name": "HX711 load cell amplifier",
+  "category": "sensor",
+  "summary": "Reads a load cell’s millivolts to 24 bits, ten times a second, and sends them over two wires.",
+  "sources": {
+    "avia": {
+      "title": "Avia Semiconductor HX711 datasheet",
+      "url": "https://cdn.sparkfun.com/datasheets/Sensors/ForceFlex/hx711_english.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "board",
+      "mass": {
+        "value": 0.003,
+        "source": "estimate",
+        "note": "A 34 x 21 mm board"
+      },
+      "shapes": [
+        {
+          "type": "box",
+          "size": [
+            0.0338,
+            0.0205,
+            0.0016
+          ],
+          "pos": [
+            0,
+            0,
+            0.0008
+          ],
+          "color": "#1f6b46",
+          "finish": "pcb"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0099,
+            0.0039,
+            0.0015
+          ],
+          "pos": [
+            0.002,
+            0.002,
+            0.0024
+          ],
+          "color": "#17181a",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0102,
+            0.0025
+          ],
+          "pos": [
+            0.0148,
+            0,
+            0.0029
+          ],
+          "color": "#101113",
+          "finish": "plastic",
+          "collide": false
+        },
+        {
+          "type": "box",
+          "size": [
+            0.0025,
+            0.0152,
+            0.0025
+          ],
+          "pos": [
+            -0.0148,
+            0,
+            0.0029
+          ],
+          "color": "#101113",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "board",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "E+",
+      "kind": "analog",
+      "label": "E+: supply for the load cell",
+      "pos": [
+        -0.0148,
+        0.00635,
+        0.0042
+      ]
+    },
+    {
+      "id": "E-",
+      "kind": "analog",
+      "label": "E-: ground for the load cell",
+      "pos": [
+        -0.0148,
+        0.0038099999999999996,
+        0.0042
+      ]
+    },
+    {
+      "id": "A-",
+      "kind": "analog",
+      "label": "A-: signal -",
+      "pos": [
+        -0.0148,
+        0.0012699999999999994,
+        0.0042
+      ]
+    },
+    {
+      "id": "A+",
+      "kind": "analog",
+      "label": "A+: signal +",
+      "pos": [
+        -0.0148,
+        -0.0012700000000000003,
+        0.0042
+      ]
+    },
+    {
+      "id": "B-",
+      "kind": "analog",
+      "label": "B-: a second cell",
+      "pos": [
+        -0.0148,
+        -0.003810000000000001,
+        0.0042
+      ]
+    },
+    {
+      "id": "B+",
+      "kind": "analog",
+      "label": "B+: a second cell",
+      "pos": [
+        -0.0148,
+        -0.0063500000000000015,
+        0.0042
+      ]
+    },
+    {
+      "id": "GND",
+      "kind": "power",
+      "pos": [
+        0.0148,
+        0.00381,
+        0.0042
+      ]
+    },
+    {
+      "id": "DT",
+      "kind": "logic",
+      "label": "DT: its readings",
+      "pos": [
+        0.0148,
+        0.0012699999999999999,
+        0.0042
+      ]
+    },
+    {
+      "id": "SCK",
+      "kind": "logic",
+      "label": "SCK: clock, from the board",
+      "pos": [
+        0.0148,
+        -0.0012700000000000003,
+        0.0042
+      ]
+    },
+    {
+      "id": "VCC",
+      "kind": "power",
+      "pos": [
+        0.0148,
+        -0.00381,
+        0.0042
+      ],
+      "maxVolts": {
+        "value": 5.5,
+        "source": "avia",
+        "as": "Digital supply 2.6 to 5.5 V"
+      }
+    }
+  ],
+  "ties": [
+    [
+      "GND",
+      "E-"
+    ]
+  ],
+  "model": {
+    "type": "bridge-amplifier",
+    "params": {
+      "bridgeVolts": {
+        "value": 4.3,
+        "source": "estimate",
+        "note": "These boards set it with 20 kΩ and 8.2 kΩ round the chip’s 1.25 V reference. It cancels out of the reading"
+      },
+      "dropoutVolts": {
+        "value": 0.1,
+        "source": "avia",
+        "as": "AVDD at least 100 mV below VSUP"
+      },
+      "dropoutOhms": {
+        "value": 5,
+        "source": "estimate",
+        "note": "A small transistor"
+      },
+      "chipAmps": {
+        "value": 0.0015,
+        "source": "avia",
+        "as": "1.4 mA analog and 0.1 mA digital"
+      },
+      "samplesPerSecond": {
+        "value": 10,
+        "source": "avia",
+        "as": "Output data rate 10 SPS with RATE low",
+        "note": "How these boards come"
+      },
+      "settlingPeriods": {
+        "value": 4,
+        "source": "avia",
+        "as": "Settling time 400 ms at 10 SPS"
+      },
+      "noiseVolts": {
+        "value": 5e-8,
+        "source": "avia",
+        "as": "50 nV rms at gain 128, 10 SPS"
+      },
+      "sleepSeconds": {
+        "value": 0.00006,
+        "source": "avia",
+        "as": "PD_SCK high for longer than 60 µs powers it down"
+      },
+      "minVolts": {
+        "value": 2.6,
+        "source": "avia",
+        "as": "Supply 2.6 to 5.5 V"
+      },
+      "outputOhms": {
+        "value": 100,
+        "source": "estimate",
+        "note": "Not given"
+      }
+    }
+  }
+}

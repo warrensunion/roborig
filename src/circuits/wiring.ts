@@ -19,6 +19,7 @@ interface Drive {
 
 export class Wiring {
   readonly nets: readonly Net[]
+  private readonly assembly: Assembly
   private readonly netOf: Map<string, Net>
   private readonly groundOf: (pin: string) => number
   private readonly inputs = new Map<number, Input[]>()
@@ -32,6 +33,7 @@ export class Wiring {
 
   /** `groundOf` gives the net of the GND pin on the part that owns a pin, or -1 if it has none. */
   constructor(assembly: Assembly, groundOf: (pin: string) => number, onConflict: (pins: string[]) => void) {
+    this.assembly = assembly
     this.nets = assembly.nets
     this.netOf = assembly.netOf
     this.groundOf = groundOf
@@ -136,13 +138,19 @@ export class Wiring {
     input.onChange(high)
   }
 
+  /** "TRIG on the HC-SR04 distance sensor". */
+  private called(pin: string): string {
+    const [id, port] = [pin.slice(0, pin.indexOf('.')), pin.slice(pin.indexOf('.') + 1)]
+    return `${port} on the ${this.assembly.robot.parts[id]!.label ?? this.assembly.parts.get(id)!.name}`
+  }
+
   /** Signal wires between parts that share no ground, in words. */
   groundProblems(): string[] {
     const out: string[] = []
     for (const net of this.nets) {
       if (!net.logicOnly || net.pins.length < 2) continue
       const grounds = new Set(net.pins.map(this.groundOf))
-      if (grounds.size > 1) out.push(`${net.pins.join(' and ')} are wired together but share no ground, so the signal does nothing`)
+      if (grounds.size > 1) out.push(`${net.pins.map((p) => this.called(p)).join(' and ')} share no ground, so the signal between them does nothing`)
     }
     return out
   }

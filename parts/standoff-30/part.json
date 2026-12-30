@@ -1,0 +1,61 @@
+{
+  "format": "roborig.part/1",
+  "id": "standoff-30",
+  "name": "Standoff, M3 x 30 mm",
+  "category": "structure",
+  "summary": "A brass spacer that holds something 30 mm away from a plate, such as a line sensor close to the floor.",
+  "sources": {},
+  "bodies": [
+    {
+      "id": "post",
+      "mass": {
+        "value": 0.0048,
+        "source": "estimate",
+        "note": "A 5.5 mm hexagonal brass bar with an M3 hole through it"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.0029,
+          "length": 0.03,
+          "pos": [
+            0,
+            0,
+            0.015
+          ],
+          "color": "#c9a24a",
+          "finish": "metal"
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "post",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "end",
+      "body": "post",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0.03
+      ]
+    }
+  ],
+  "pins": []
+}

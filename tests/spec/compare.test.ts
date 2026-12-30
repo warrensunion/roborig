@@ -75,7 +75,7 @@ describe('one place for one part', () => {
     expect(taken(putAllBack(other.robot, plan, plan.findings, LIBRARY))).toEqual([`${other.instance}.back`])
   })
   it('isn’t given to a second one by an answer', () => {
-    const spec = WALL_STOPPER.replace('HC-SR04', 'L298N')
+    const spec = WALL_STOPPER.replace('HC-SR04', 'L293D')
     const [before, after] = [read(spec), read(spec, { 'part sensor': 'hc-sr04' })]
     const mine = addPart(before.robot, LIBRARY, LIBRARY.get('hc-sr04')!, { port: 'back', to: HOLDS_ONE, offset: [0, 0], turn: 0 })
     const next = bring(mine.robot, before.robot, after.robot, LIBRARY)
@@ -101,7 +101,7 @@ describe('one place for one part', () => {
 })
 
 describe('an answer', () => {
-  const spec = WALL_STOPPER.replace('TB6612FNG', 'L298N')
+  const spec = WALL_STOPPER.replace('TB6612FNG', 'L293D')
   const [before, after] = [read(spec), read(spec, { 'part driver': 'tb6612fng' })]
   it('adds the part, its place and its wires', () => {
     expect(shape(bring(before.robot, before.robot, after.robot, LIBRARY))).toEqual(shape(plan.robot))

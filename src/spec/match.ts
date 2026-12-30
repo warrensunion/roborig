@@ -31,6 +31,8 @@ function once<T>(work: (p: PartFile) => T): (p: PartFile) => T {
   }
 }
 const sameNames = once((p) => [p.name, p.id, ...namesOf(p).same].map(tokens))
+const looseNames = once((p) => namesOf(p).loose.map(tokens).map(single))
+const wholeNames = once((p) => sameNames(p).map(single))
 /** Every name with a number in it, longest first. A small number means nothing by itself: the 3 of "3 x TT motor" isn't the one of "3-6 V". */
 const numbered = once((p) => [p.name, ...namesOf(p).same, ...namesOf(p).loose, ...namesOf(p).also].map((n) => single(tokens(n))).filter((n) => n.some(hasDigit)).sort((a, b) => b.length - a.length))
 const isSmall = (t: string) => /^\d{1,2}$/.test(t) && Number(t) <= 20
@@ -90,10 +92,13 @@ function counted(says: string): { rest: string; count: number } | null {
 }
 
 const JOINED = /\s+(?:with|and|plus|\+|&|including|incl\.?)\s+/i
+/** An LED and its resistor are both electronics, and a load cell and its HX711 are both sensors, but neither is the other. */
+const MIXED = ['electronics', 'sensor']
+const isOther = (p: PartFile, not: PartFile) => p.category !== not.category || (MIXED.includes(p.category) && p.model?.type !== not.model?.type)
 /** Whether any of this is another kind of part. */
 function namesAnother(text: string, not: PartFile, library: PartLibrary): boolean {
   const said = single(tokens(text))
-  return [...library.values()].some((p) => p.category !== not.category && [...sameNames(p), ...namesOf(p).loose.map(tokens)].some((n) => find(said, single(n)) && !isNameOf(n, not)))
+  return [...library.values()].some((p) => isOther(p, not) && [...wholeNames(p), ...looseNames(p)].some((n) => find(said, n) && !isNameOf(n, not)))
 }
 
 /** "2 x 18650, no cells". What comes after the "no" isn't there, and that can be the part itself. */
@@ -121,7 +126,7 @@ function matchThere(says: string, library: PartLibrary): Match {
   const first = others.length ? matchThere(one!, library) : null
   const more = first?.part && others.slice(0, 8).find((o) => {
     const { part } = /^(for|fits?|from|on)\b/i.test(o) ? { part: null } : matchWords(o, library)
-    return part && part.category !== first.part!.category && !isNameOf(tokens(o), first.part!)
+    return part && isOther(part, first.part!) && !isNameOf(tokens(o), first.part!)
   })
   if (more) return onlyFirst(first!, more)
   const whole = matchCount(says, library)
@@ -145,7 +150,7 @@ function matchWords(says: string, library: PartLibrary): Match {
   const near = nearest(said, parts)
 
   const exactly = (look: Look) => parts.flatMap((part) => {
-    const hit = named(said, sameNames(part).map(single), part, look)
+    const hit = named(said, wholeNames(part), part, look)
     return hit ? [{ part, ...hit }] : []
   }).sort((a, b) => a.left.length - b.left.length || b.size - a.size)
   const inOrder = exactly(all)
@@ -157,7 +162,7 @@ function matchWords(says: string, library: PartLibrary): Match {
     if (second && second.left.length === best.left.length && second.size === best.size) return answer('ask', null, 'That could be more than one of our parts.', exact.map((e) => e.part), true)
     return best.left.length ? answer('check', best.part, `Read as the ${best.part.name}. Nothing was done with ${quoted(best.left)}.`, near) : answer('ok', best.part, null, near)
   }
-  const loosely = (look: Look) => parts.filter((p) => named(said, namesOf(p).loose.map(tokens).map(single), p, look)?.left.length === 0)
+  const loosely = (look: Look) => parts.filter((p) => named(said, looseNames(p), p, look)?.left.length === 0)
   const loose = [loosely(all), loosely(any)].find((l) => l.length) ?? []
   if (loose.length === 1) return answer('check', loose[0]!, `The spec doesn’t say which one, so this is the only one we have: ${loose[0]!.name}.`, near)
   if (loose.length) return answer('ask', null, 'We have more than one of those.', loose, true)
@@ -180,16 +185,24 @@ export interface PinMatch { state: 'ok' | 'check' | 'ask'; pin: string | null; n
 
 const GROUND = ['gnd', 'ground', 'negative', 'neg', 'minus', '-', '0v', 'v-']
 const SUPPLY = ['positive', 'pos', 'plus', '+', 'v+', 'vcc', 'power', 'supply', '5v']
-const WAYS: [string[], RegExp][] = [
+/** The last word is the kind of part, for pins whose names say little. */
+const WAYS: [string[], RegExp, type?: string][] = [
   [GROUND, /^(GND\d*|-|M-)$/],
   [SUPPLY, /^(\+|V\+|VCC|M\+)$/],
+  [['anode', 'positive', 'pos', 'plus', '+', 'long', 'longleg'], /^A$/, 'led'],
+  [['cathode', 'short', 'shortleg', ...GROUND], /^K$/, 'led'],
+  [['wiper', 'middle', 'centre', 'center'], /^2$/, 'potentiometer'],
+  [['dout', 'dat', 'data'], /^DT$/, 'bridge-amplifier'],
+  [['clk', 'clock', 'pd_sck', 'pdsck'], /^SCK$/, 'bridge-amplifier'],
+  [['ao', 'a0'], /^AOUT$/, 'reflective-sensor'],
+  [['do', 'd0'], /^DOUT$/, 'reflective-sensor'],
   [['signal', 'sig', 's', 'pwm', 'control', 'data', 'pulse'], /^SIG$/],
   [['trigger', 'trig'], /^TRIG$/],
   [['standby', 'stby', 'stb'], /^STBY$/],
-  [['vm', 'vmot', 'vmotor', 'motorpower', 'motorsupply'], /^VM$/],
+  [['vm', 'vmot', 'vmotor', 'motorpower', 'motorsupply'], /^(VM|12V)$/],
 ]
 /** Leads are sold in these colours, but not always. */
-const LEADS: [string[], RegExp][] = [[['black', 'brown'], /^(GND|-|M-)$/], [['red'], /^(\+|V\+|M\+)$/], [['orange', 'yellow', 'white'], /^SIG$/]]
+const LEADS: typeof WAYS = [[['black', 'brown'], /^(GND|-|M-)$/], [['red'], /^(\+|V\+|M\+)$/], [['orange', 'yellow', 'white'], /^SIG$/]]
 
 /** Whether some of these words could mean this pin, when a person says it's the one: "brain D5" is D5, whatever the brain is. */
 export function couldMean(says: string, pin: string, part: PartFile): boolean {
@@ -223,8 +236,8 @@ export function matchPin(says: string, part: PartFile, free: (pin: string) => bo
   const letters = by((id) => id.toLowerCase().replaceAll('0', 'o') === plain.replaceAll('0', 'o'))
   if (letters.length === 1) return { state: 'ok', pin: letters[0]!, note: null }
   if (SUPPLY.includes(plain) && !/^(vcc|5v)$/.test(plain) && by((id) => id === 'VM' || id === 'VCC').length === 2) return missing(`The ${part.name} has two: VM is what the motors run on, and VCC is for the driver itself.`)
-  for (const [ways, state] of [[WAYS, 'ok'], [LEADS, 'check']] as const) for (const [words, pins] of ways) {
-    if (!words.includes(plain)) continue
+  for (const [ways, state] of [[WAYS, 'ok'], [LEADS, 'check']] as const) for (const [words, pins, type] of ways) {
+    if (!words.includes(plain) || (type && type !== part.model?.type)) continue
     const pin = one(by((id) => pins.test(id)))
     if (pin) return { state, pin, note: state === 'ok' ? null : `Took the ${plain} lead to be ${pin}.` }
   }

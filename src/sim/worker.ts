@@ -120,7 +120,7 @@ async function load(m: Extract<ToWorker, { type: 'load' }>): Promise<void> {
   sim?.dispose()
   sim = null
   try {
-    const next = await Simulation.create({ robot: m.robot, task: m.task, library: libraryWith(m.custom), programs: m.programs, seed: m.seed, wasmUrl })
+    const next = await Simulation.create({ robot: m.robot, task: m.task, library: libraryWith(m.custom), programs: m.programs, seed: m.seed, hands: m.hands, wasmUrl })
     // A newer load may have arrived while this one was starting.
     if (run !== m.run) return next.dispose()
     sim = next
@@ -140,7 +140,7 @@ async function load(m: Extract<ToWorker, { type: 'load' }>): Promise<void> {
     for (let i = 0; i < wires.length; i++) widen(probes.length + i, wires[i]!.volts())
   }
   const p = poses(sim)
-  send({ type: 'ready', run, bodies: [...sim.physics.bodies], probes: sim.probes.map(({ id, label, unit, range, mark }) => ({ id, label, unit, range, ...(mark ? { mark } : {}) })), wires: wires.map((w) => [...w.pins]), task: sim.task, poses: p }, [p.buffer])
+  send({ type: 'ready', run, bodies: [...sim.physics.bodies], probes: sim.probes.map(({ id, label, unit, range, mark }) => ({ id, label, unit, range, ...(mark ? { mark } : {}) })), controls: sim.controls.map((c) => ({ ...c })), wires: wires.map((w) => [...w.pins]), task: sim.task, poses: p }, [p.buffer])
   frame(performance.now())
   if (m.play) play()
 }
@@ -155,5 +155,8 @@ addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
     rate = data.rate
     owed = 0
     history = []
+  } else if (data.type === 'control') {
+    // The robot may have changed since the page last drew its buttons.
+    if (sim?.controls.some((c) => c.id === data.id)) sim.setControl(data.id, data.value)
   } else sim?.sendSerial(data.text)
 })

@@ -47,16 +47,18 @@ export function library(...extra: PartFile[]) {
   return new Map([...LIBRARY, ...[block, flywheel, supplyOf(6), ...extra].map((p) => [p.id, p] as const)])
 }
 
-type Rig = { parts: Record<string, string>; mounts: [string, string][]; wires: [string, string][]; firmware?: string; extra?: PartFile[]; task?: TaskFile; seed?: number }
+/** The port, what it goes on, and how far from the middle of that. */
+export type Mounts = [port: string, to: string, offset?: [number, number]][]
+type Rig = { parts: Record<string, string>; mounts: Mounts; wires: [string, string][]; firmware?: string; extra?: PartFile[]; task?: TaskFile; seed?: number; hands?: Record<string, number> }
 
-export function rig({ parts, mounts, wires, firmware, extra = [], task = emptyRoom, seed = 0 }: Rig): Promise<Simulation> {
+export function rig({ parts, mounts, wires, firmware, extra = [], task = emptyRoom, seed = 0, hands }: Rig): Promise<Simulation> {
   const robot = RobotFile.parse({
     format: 'roborig.robot/1', name: 'Rig', root: 'bench',
     parts: Object.fromEntries(Object.entries({ bench: 'bench', ...parts }).map(([id, part]) => [id, { part }])),
-    mounts: mounts.map(([port, to]) => ({ port, to })),
+    mounts: mounts.map(([port, to, offset = [0, 0]]) => ({ port, to, offset })),
     wires: wires.map(([from, to]) => ({ from, to })),
   })
-  return Simulation.create({ robot, task, library: library(...extra), programs: firmware ? { uno: program(`tests/firmware/${firmware}.hex`) } : {}, seed })
+  return Simulation.create({ robot, task, library: library(...extra), programs: firmware ? { uno: program(`tests/firmware/${firmware}.hex`) } : {}, seed, hands })
 }
 
 export const program = (path: string) => parseHex(readFileSync(path, 'utf8'))
@@ -69,4 +71,18 @@ const wallTask = TaskFile.parse(readJson('tasks/stop-before-wall.json'))
 export function startWallStopper(seed: number, options: { firmware?: string; battery?: string } = {}): Promise<Simulation> {
   const parts = options.battery ? { ...wallStopper.parts, battery: { part: options.battery } } : wallStopper.parts
   return Simulation.create({ robot: { ...wallStopper, parts }, task: wallTask, library: LIBRARY, programs: { uno: program(options.firmware ?? 'examples/wall-stopper/wall-stopper.hex') }, seed })
+}
+
+const lineTask = TaskFile.parse(readJson('tasks/follow-the-line.json'))
+/** The example robot with a button where its distance sensor was, driving at the wall and never stopping. */
+export function startBumper(): Promise<Simulation> {
+  const parts = { ...wallStopper.parts, sensor: { part: 'button-6mm' } }
+  const wires = [...wallStopper.wires.filter((w) => !w.from.startsWith('sensor') && !w.to.startsWith('sensor')), { from: 'uno.D12', to: 'sensor.1' }, { from: 'uno.GND2', to: 'sensor.3' }]
+  return Simulation.create({ robot: { ...wallStopper, parts, wires }, task: wallTask, library: LIBRARY, programs: { uno: program('tests/firmware/full-throttle.hex') }, seed: 0 })
+}
+
+/** The line follower on its loop, or on the same card with no tape. */
+export function startLineFollower(seed: number, tape = true): Promise<Simulation> {
+  const task = tape ? lineTask : { ...lineTask, objects: lineTask.objects.map((o) => ({ ...o, more: [] })) }
+  return Simulation.create({ robot: RobotFile.parse(readJson('examples/line-follower/robot.json')), task, library: LIBRARY, programs: { uno: program('examples/line-follower/line-follower.hex') }, seed })
 }

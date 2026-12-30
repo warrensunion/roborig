@@ -91,6 +91,7 @@ and nothing touches it.
 | `lifted` | The object went up this far and stayed there this long, at least once |
 | `inside` | Its centre is in a box fixed to another object |
 | `released`, `resting` | The robot isn't touching it, and it has stopped moving |
+| `route` | The middle of the robot's first part has passed near each of these points on the floor, in order |
 
 A task with no goals, such as `open-floor`, has nothing to pass and just runs. Otherwise a run passes when every goal holds at the same moment. Goals measure the physics, never what the robot reports.
 
@@ -120,13 +121,20 @@ and says so.
 
 **Probes** are the values people can graph and the AI can read. Give each a plain label, a unit and a sensible range.
 
+**Controls** (`ctx.control`) are for a person's hand: a button to hold down, or a knob to turn from 0 to 100. The part turns that into a
+force on its own joint, as a finger would, so a stiff button still has to be pressed hard enough. The page shows them as **By hand**. A knob starts
+a run where it was left, which its joint is told through `start`. The AI has no tool for them.
+
+**Fixed joints** hold two bodies of one part together, like the two ends of a load cell. `force` in `src/core/physics.ts` is what such a joint
+carries, and a load cell may read it, because that's what a real one bends under.
+
 **Contact forces** (`contacts` in `src/core/physics.ts`) are for tests, goals and reports. A sensor may use them only if the real
 sensor feels that force, and then through its own noise and limits.
 
 ## Between the page and the simulation
 
 The simulation runs in a worker. `src/sim/protocol.ts` has every message. The page sends the robot, any parts the person made, the
-task, the compiled programs and a seed. The worker sends poses about 60 times a second, with the lowest and highest value of each
+task, the compiled programs, a seed and where the knobs were left. The worker sends poses about 60 times a second, with the lowest and highest value of each
 probe for every 4 ms, so a brief dip always shows on a graph. Every wire's voltage comes with them. `Traces.wire(pin)` finds it.
 
 ## Panels

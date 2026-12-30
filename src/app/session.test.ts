@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Control } from '../core/device.ts'
 import { PartFile } from '../core/format.ts'
 import { LIBRARY } from '../parts/library.ts'
 import type { FromWorker, ToWorker } from '../sim/protocol.ts'
@@ -24,9 +25,13 @@ class FakeWorker {
   get load() {
     return this.sent.findLast((m) => m.type === 'load')!
   }
-  passes() {
+  ready(controls: Control[] = []) {
     const { run, task } = this.load
-    this.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+    this.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], controls, wires: [], task, poses: new Float32Array() } })
+  }
+  passes() {
+    const { run } = this.load
+    this.ready()
     this.onmessage!({ data: { type: 'frame', run, time: 3, playing: false, speed: null, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: { outcome: 'passed', time: 3, reason: '', goals: [] } } })
   }
 }
@@ -54,7 +59,7 @@ function withBlock() {
 
 describe('what panels can do to the bench', () => {
   it('lists the examples in order, each with its own task', () => {
-    expect(EXAMPLES.map((e) => e.id).slice(0, 2)).toEqual(['wall-stopper', 'brown-out'])
+    expect(EXAMPLES.map((e) => e.id).slice(0, 2)).toEqual(['wall-stopper', 'line-follower'])
   })
 
   it('never shows an old verdict for a new run', () => {
@@ -64,6 +69,33 @@ describe('what panels can do to the bench', () => {
     s.setSeed(4)
     expect(s.get().goal).toBeNull()
     expect(FakeWorker.last.load.seed).toBe(4)
+  })
+
+  it('works buttons and knobs by hand, and leaves a knob where it was turned', () => {
+    const s = new Session()
+    const worker = FakeWorker.last
+    const button: Control = { id: 'button.press', label: '', kind: 'press', value: 0 }
+    const knob: Control = { id: 'knob.turn', label: 'knob', kind: 'turn', value: 50 }
+    expect(s.get().controls).toEqual([])
+    worker.ready([button, knob])
+    expect(s.get().controls).toEqual([button, knob])
+
+    s.work('button.press', 1)
+    s.work('knob.turn', 80)
+    expect(worker.sent.slice(-2)).toEqual([{ type: 'control', id: 'button.press', value: 1 }, { type: 'control', id: 'knob.turn', value: 80 }])
+    expect(s.get().controls.map((c) => c.value)).toEqual([1, 80])
+
+    // A finger comes off a button. A knob stays put, from the first moment of the next run, and doesn't blink away while it loads.
+    s.restart()
+    expect(worker.load.hands).toEqual({ 'knob.turn': 80 })
+    expect(s.get().controls).toHaveLength(2)
+
+    // Another robot can have a knob by the same name.
+    s.choose(EXAMPLES[1]!.id)
+    expect(worker.load.hands).toEqual({})
+    expect(s.get().controls).toEqual([])
+    s.choose(EXAMPLES[0]!.id)
+    expect(worker.load.hands).toEqual({ 'knob.turn': 80 })
   })
 
   it('says how an upload went, and gives two askers one answer', async () => {
@@ -363,7 +395,7 @@ it('asks before a swap runs on, if the new part would be damaged', () => {
   FakeWorker.last.passes()
   s.runAnyway()
   const { run, task } = FakeWorker.last.load
-  FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+  FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], controls: [], wires: [], task, poses: new Float32Array() } })
   FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 3, playing: true, speed: null, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: null as never } })
   s.swap('battery', 'battery-4xaa')
   expect(FakeWorker.last.load.play).toBe(false)
@@ -374,7 +406,7 @@ it('goes back to the start and waits there, even from the middle of a run', () =
   const s = new Session()
   s.toggle()
   const { run, task } = FakeWorker.last.load
-  FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+  FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], controls: [], wires: [], task, poses: new Float32Array() } })
   FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 3, playing: true, speed: null, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: null as never } })
   s.restart()
   expect(FakeWorker.last.load.play).toBe(false)
@@ -453,17 +485,17 @@ describe('keeping work', () => {
     s.edit('// mine')
     await s.upload()
     s.addPart({ ...part('finger-notched'), id: 'mine', ports: [] })
-    s.choose(EXAMPLES[1]!.id)
+    s.choose('brown-out')
     s.setRobot(removePart(s.get().robot, 'sensor'))
     s.keepNow()
-    expect([...robots.keys()].sort()).toEqual([EXAMPLES[1]!.id, id].sort())
+    expect([...robots.keys()].sort()).toEqual(['brown-out', id].sort())
 
     vi.stubGlobal('location', new URL(`http://localhost/?example=${id}`))
     const again = open()
     expect(again.get()).toMatchObject({ robot: s.get().mine.length ? { root: 'uno-r3' } : {}, sketch: '// mine', uploaded: '// mine', build: { state: 'built', flashBytes: 10 }, mine: [{ id }] })
     expect(again.get().library.has('mine')).toBe(true)
     expect(FakeWorker.last.load.programs).toEqual({ 'uno-r3': new Uint8Array() })
-    again.choose(EXAMPLES[1]!.id)
+    again.choose('brown-out')
     expect(Object.keys(again.get().robot.parts)).not.toContain('sensor')
     expect(again.changed).toBe(true)
   })
@@ -567,7 +599,7 @@ describe('keeping work', () => {
       const s = new Session()
       const opening = s.openProject({ robot, task, parts: [], sketch: '// theirs' })
       const { run } = FakeWorker.last.load
-      FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], wires: [], task, poses: new Float32Array() } })
+      FakeWorker.last.onmessage!({ data: { type: 'ready', run, bodies: [], probes: [], controls: [], wires: [], task, poses: new Float32Array() } })
       if (pressed) {
         s.toggle()
         FakeWorker.last.onmessage!({ data: { type: 'frame', run, time: 0.1, playing: true, speed: 1, poses: new Float32Array(), samples: new Float32Array(), serial: '', events: [], goal: { outcome: 'running', time: 0.1, reason: '', goals: [] } } })

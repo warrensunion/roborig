@@ -48,8 +48,8 @@ export const dcGearmotor: DeviceFactory = (ctx) => {
   let speed = 0
   let amps = 0
   let torque = 0
-  ctx.probe('amps', 'Current', 'A', [-2, 2], () => amps)
-  ctx.probe('speed', 'Shaft speed', 'rad/s', [-30, 30], () => speed)
+  ctx.probe('amps', 'Motor current', 'A', [-2, 2], () => amps)
+  ctx.probe('speed', 'Motor speed', 'rad/s', [-30, 30], () => speed)
   ctx.probe('torque', 'Torque', 'N·m', [-0.1, 0.1], () => torque)
 
   return {

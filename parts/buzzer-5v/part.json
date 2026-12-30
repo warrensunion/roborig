@@ -1,0 +1,119 @@
+{
+  "format": "roborig.part/1",
+  "id": "buzzer-5v",
+  "name": "Buzzer, 5 V",
+  "category": "electronics",
+  "summary": "Beeps at about 2.4 kHz whenever it has 3 to 7 V. It makes its own tone, so a pin only turns it on and off.",
+  "sources": {
+    "tmb": {
+      "title": "TMB12A05 buzzer datasheet, hosted by Electrokit",
+      "url": "https://www.electrokit.com/upload/quick/0a/0c/a15b_41037353-tds.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "can",
+      "mass": {
+        "value": 0.0017,
+        "source": "tmb",
+        "as": "1.7 g"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.006,
+          "length": 0.0095,
+          "pos": [
+            0,
+            0,
+            0.00475
+          ],
+          "color": "#1b1c1f",
+          "finish": "plastic"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.0012,
+          "length": 0.0002,
+          "pos": [
+            0,
+            0,
+            0.0095
+          ],
+          "color": "#050505",
+          "finish": "rubber",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "can",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "+",
+      "kind": "power",
+      "pos": [
+        0.0038,
+        0,
+        0.0005
+      ],
+      "maxVolts": {
+        "value": 7,
+        "source": "tmb",
+        "as": "Operating voltage 3 to 7 V"
+      }
+    },
+    {
+      "id": "-",
+      "kind": "power",
+      "pos": [
+        -0.0038,
+        0,
+        0.0005
+      ]
+    }
+  ],
+  "model": {
+    "type": "buzzer",
+    "params": {
+      "ratedVolts": {
+        "value": 5,
+        "source": "tmb",
+        "as": "Rated voltage 5 V"
+      },
+      "ratedAmps": {
+        "value": 0.03,
+        "source": "tmb",
+        "as": "Current 30 mA maximum"
+      },
+      "minVolts": {
+        "value": 3,
+        "source": "tmb",
+        "as": "Operating voltage 3 to 7 V"
+      },
+      "startVolts": {
+        "value": 1,
+        "source": "estimate",
+        "note": "Its oscillator is a transistor, which takes nothing until about here"
+      }
+    }
+  }
+}

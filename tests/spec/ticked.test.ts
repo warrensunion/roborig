@@ -148,6 +148,6 @@ it('an answer about a line without a name goes when the lines do', () => {
   const asked = planFor(first.sources, LIBRARY, TASKS, {}).plan.findings.find((f) => f.state === 'ask')!
   const answered = { ...first, answers: { [asked.question!.key]: 'tb6612fng' } }
   expect(kinds(planFor(answered.sources, LIBRARY, TASKS, answered.answers).plan)).toContain('tb6612fng')
-  const fixed = withSources(answered, [csv('L298N motor driver')], LIBRARY, TASKS)
+  const fixed = withSources(answered, [csv('L293D motor driver')], LIBRARY, TASKS)
   expect(kinds(planFor(fixed.sources, LIBRARY, TASKS, fixed.answers).plan)).not.toContain('tb6612fng')
 })

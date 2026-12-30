@@ -1,0 +1,143 @@
+{
+  "format": "roborig.part/1",
+  "id": "led-red-5mm",
+  "name": "Red LED, 5 mm",
+  "category": "electronics",
+  "summary": "Lights up when current flows from its long leg to its short one. It needs a resistor in line, or it burns out.",
+  "sources": {
+    "kingbright": {
+      "title": "Kingbright WP7113ID 5 mm LED datasheet",
+      "url": "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf",
+      "accessed": "2026-12-30"
+    }
+  },
+  "bodies": [
+    {
+      "id": "led",
+      "mass": {
+        "value": 0.0003,
+        "source": "estimate",
+        "note": "A 5 mm LED"
+      },
+      "shapes": [
+        {
+          "type": "cylinder",
+          "radius": 0.00295,
+          "length": 0.001,
+          "pos": [
+            0,
+            0,
+            0.0005
+          ],
+          "color": "#c8322b",
+          "finish": "plastic"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.0025,
+          "length": 0.0051,
+          "pos": [
+            0,
+            0,
+            0.0035
+          ],
+          "color": "#d8372f",
+          "finish": "plastic"
+        },
+        {
+          "type": "sphere",
+          "radius": 0.0025,
+          "pos": [
+            0,
+            0,
+            0.0061
+          ],
+          "color": "#d8372f",
+          "finish": "plastic",
+          "collide": false
+        }
+      ]
+    }
+  ],
+  "ports": [
+    {
+      "id": "base",
+      "body": "led",
+      "kind": "flat",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "back",
+      "body": "led",
+      "kind": "flat-edge",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "quat": [
+        0,
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "A",
+      "kind": "analog",
+      "label": "A: anode, the long leg",
+      "pos": [
+        0.00127,
+        0,
+        0.0004
+      ]
+    },
+    {
+      "id": "K",
+      "kind": "analog",
+      "label": "K: cathode, the short leg",
+      "pos": [
+        -0.00127,
+        0,
+        0.0004
+      ]
+    }
+  ],
+  "model": {
+    "type": "led",
+    "params": {
+      "volts10mA": {
+        "value": 1.9,
+        "source": "kingbright",
+        "as": "Forward voltage 1.9 V typical at 10 mA"
+      },
+      "volts20mA": {
+        "value": 2,
+        "source": "kingbright",
+        "as": "Forward voltage against current, 2.0 V at 20 mA"
+      },
+      "maxAmps": {
+        "value": 0.03,
+        "source": "kingbright",
+        "as": "DC forward current 30 mA"
+      },
+      "reverseVolts": {
+        "value": 5,
+        "source": "kingbright",
+        "as": "Reverse voltage 5 V"
+      }
+    }
+  }
+}

@@ -2,5 +2,5 @@
   "format": "roborig.example/1",
   "name": "Brown-out",
   "task": "stop-before-wall",
-  "order": 2
+  "order": 3
 }

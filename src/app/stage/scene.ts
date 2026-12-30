@@ -11,7 +11,8 @@ import type { Arranging } from '../panel.ts'
 import type { Loaded } from '../session.ts'
 import { Builder, type Building, type Drawn } from './building.ts'
 import { cuttingMat, frontMark } from './mat.ts'
-import { Shapes } from './solids.ts'
+import { Glow } from './glow.ts'
+import { material, Shapes } from './solids.ts'
 import { toScreen } from './snap.ts'
 import { Wires } from './wires.ts'
 
@@ -79,6 +80,8 @@ export class StageScene {
   private seen = false
   private root: THREE.Object3D | null = null
   private sonar: THREE.Mesh | null = null
+  /** By the part they're on. */
+  private readonly glows = new Map<string, Glow>()
   private poses: Float32Array | null = null
   private outline: THREE.BoxHelper | null = null
   private selected: string | null = null
@@ -180,6 +183,8 @@ export class StageScene {
     this.scene.remove(this.world)
     before?.wires.dispose()
     this.sonar?.geometry.dispose()
+    for (const g of this.glows.values()) g.dispose()
+    this.glows.clear()
     this.world = new THREE.Group()
     this.scene.add(this.world)
     this.drag = null
@@ -201,6 +206,14 @@ export class StageScene {
     }
     this.shapes.sweep()
     for (const group of byName.values()) this.world.add(group)
+    for (const { part, instance, name, body } of assembly.bodies) {
+      const dome = part.model?.type === 'led' && body.shapes.find((s) => s.type === 'sphere')
+      if (!dome) continue
+      const group = byName.get(name)!
+      const glow = new Glow(group, dome.color, new THREE.Vector3(...dome.pos), group.children.filter((m): m is THREE.Mesh => m instanceof THREE.Mesh && m.material === material(dome.color, dome.finish)))
+      this.glows.set(instance, glow)
+      this.world.add(glow.sprite)
+    }
     this.order = bodies.map((name) => byName.get(name)!)
     this.root = assembly.bodies[0] ? byName.get(assembly.bodies[0].name)! : null
 
@@ -289,6 +302,10 @@ export class StageScene {
     this.sonar.scale.setScalar(Math.max(metres, 0.001))
   }
 
+  setLight(instance: string, percent: number): void {
+    this.glows.get(instance)?.set(percent)
+  }
+
   setPoses(poses: Float32Array): void {
     this.poses = poses
     this.place()
@@ -307,6 +324,7 @@ export class StageScene {
       o.position.lerpVectors(new THREE.Vector3(...from.pos), o.position, ease(t))
       o.quaternion.slerpQuaternions(new THREE.Quaternion(from.quat[1], from.quat[2], from.quat[3], from.quat[0]), o.quaternion.clone(), ease(t))
     })
+    for (const g of this.glows.values()) g.follow()
     if (t >= 1) this.glide = null
     this.dirty = this.shifted = true
   }

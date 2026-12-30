@@ -95,14 +95,14 @@ describe('TB6612FNG', () => {
 })
 
 describe('4 x AA pack', () => {
-  it('sags to 4.41 V when two stalled motors pull 2.2 A', async () => {
+  it('sags to 4.38 V when two stalled motors pull 2.2 A', async () => {
     const sim = await rig({
       parts: { pack: 'battery-4xaa', a: 'tt-motor', b: 'tt-motor', fa: 'flywheel', fb: 'flywheel' },
       mounts: [['pack.base', 'bench.top'], ['a.top', 'bench.motor'], ['b.top', 'bench.motor2'], ['fa.hub', 'a.shaftLeft'], ['fb.hub', 'b.shaftLeft']],
       wires: [['pack.+', 'a.M+'], ['pack.-', 'a.M-'], ['pack.+', 'b.M+'], ['pack.-', 'b.M-']],
     })
     sim.run(0.05)
-    const amps = 6.4 / (4 * 0.214 + 0.05 + 4 / 2)
+    const amps = (4 * 1.59) / (4 * 0.214 + 0.05 + 4 / 2)
     within(sim.probe('pack.amps'), amps, 1)
     within(sim.probe('pack.volts'), amps * 2, 1)
     sim.dispose()
