@@ -159,7 +159,8 @@ export function checkCurrents(look: Look): void {
       const fed = [...new Set([...motorsOn(rail), ...rail.pins.filter((p) => partOf(p).category === 'driver' && isMotorSupply(portOf(p))).flatMap((p) => driven(instanceOf(p)).flatMap((s) => [...s.motors]))])]
       const total = fed.reduce((sum, m) => sum + starts(parts.get(m)!, 5), 0)
       const [what, them] = fed.length > 1 ? [`${fed.length} motors`, 'them'] : ['motor', 'it']
-      if (total > gives) fault(`The ${what} on the ${nameOf(id)}’s 5V can take ${total.toFixed(1)} A when ${fed.length > 1 ? 'they start' : 'it starts'}, and it gives ${gives} A at most. Give ${them} a supply of ${fed.length > 1 ? 'their' : 'its'} own, and join its ground to the board’s.`, `${id}.5V`)
+      // It gets hot and gives up for a while, which resets the board, but it isn't harmed.
+      if (total > gives) warn(`The ${what} on the ${nameOf(id)}’s 5V can take ${total.toFixed(1)} A when ${fed.length > 1 ? 'they start' : 'it starts'}, and it gives ${gives} A at most. Give ${them} a supply of ${fed.length > 1 ? 'their' : 'its'} own, and join its ground to the board’s.`, `${id}.5V`)
     }
     const limit = board.category === 'board' && number(board, 'pinLimitAmps')
     if (limit) for (const { id: pin } of board.pins.filter((p) => p.kind !== 'power')) {

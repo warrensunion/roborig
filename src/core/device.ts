@@ -33,6 +33,7 @@ export interface Probe {
 export interface Control {
   /** "instance.name" */
   id: string
+  /** Said after the part's name. Empty if the name says it all. */
   label: string
   /** `press` is 1 while it's held down and 0 when it's let go. `turn` goes from 0 to 100. */
   kind: 'press' | 'turn'

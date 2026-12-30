@@ -22,7 +22,7 @@ export const bridgeAmplifier: DeviceFactory = (ctx) => {
   let pulses = 0
   let sum = 0
   let reference = 0
-  ctx.probe('reading', 'Reading', '', [0, 2 ** 21], () => reading, { sensed: true })
+  ctx.probe('reading', 'HX711 reading', '', [0, 2 ** 21], () => reading, { sensed: true })
 
   /** The pulses after the 24th pick the next input. It only starts over if that's a different one. */
   const finish = (): boolean => {

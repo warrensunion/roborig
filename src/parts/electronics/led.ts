@@ -17,7 +17,7 @@ export const led: DeviceFactory = (ctx) => {
   let light = 0
   let hot = 0
   let told = false
-  ctx.probe('amps', 'Current', 'A', [0, 0.03], () => average)
+  ctx.probe('amps', 'LED current', 'A', [0, 0.03], () => average)
   ctx.probe('light', 'Light', '%', [0, 100], () => light)
   return {
     beginStep() {

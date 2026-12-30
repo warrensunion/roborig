@@ -15,7 +15,7 @@ export const potentiometer: DeviceFactory = (ctx) => {
   let share = 0.5
   let wanted: number | null = null
   ctx.probe('turn', 'Knob', '%', [0, 100], () => 100 * share)
-  ctx.control('turn', 'Knob', 'turn', 50, (to) => (wanted = (to / 100 - 0.5) * travel))
+  ctx.control('turn', 'knob', 'turn', 50, (to) => (wanted = (to / 100 - 0.5) * travel))
 
   return {
     joints: { shaft: { armature: inertia, dryFriction: friction } },

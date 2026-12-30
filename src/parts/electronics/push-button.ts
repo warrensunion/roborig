@@ -11,8 +11,8 @@ export const pushButton: DeviceFactory = (ctx) => {
   let finger = 0
   let pressed = false
   let settling = false
-  ctx.probe('pressed', 'Pressed', '', [0, 1], () => (pressed ? 1 : 0))
-  ctx.control('press', 'Button', 'press', 0, (to) => (finger = to * FINGER))
+  ctx.probe('pressed', 'Button pressed', '', [0, 1], () => (pressed ? 1 : 0))
+  ctx.control('press', '', 'press', 0, (to) => (finger = to * FINGER))
 
   /** Metal contacts knock against each other a few times before they rest. */
   const change = () => {

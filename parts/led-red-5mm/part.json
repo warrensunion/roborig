@@ -42,7 +42,7 @@
             0.0035
           ],
           "color": "#d8372f",
-          "finish": "acrylic"
+          "finish": "plastic"
         },
         {
           "type": "sphere",
@@ -53,7 +53,7 @@
             0.0061
           ],
           "color": "#d8372f",
-          "finish": "acrylic",
+          "finish": "plastic",
           "collide": false
         }
       ]

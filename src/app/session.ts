@@ -3,6 +3,7 @@ import type { Diagnostic } from '../chips/compile/compile.ts'
 import { parseHex } from '../chips/hex.ts'
 import { checkWiring, type WiringProblem } from '../circuits/check.ts'
 import { assemble, type PartLibrary } from '../core/assembly.ts'
+import type { Control } from '../core/device.ts'
 import type { PartFile, RobotFile, TaskFile } from '../core/format.ts'
 import { LIBRARY, libraryWith } from '../parts/library.ts'
 import { startPoses } from '../sim/rest.ts'
@@ -43,6 +44,8 @@ export interface State {
   events: SimEvent[]
   serial: string
   traces: Traces
+  /** Buttons and knobs a hand can work, as they are now. */
+  controls: Control[]
   /** The person's own robots, newest first. */
   mine: { id: string; name: string }[]
   /** What would be damaged by switching on, while it waits for an answer. */
@@ -79,7 +82,7 @@ function runsAlike(a: RobotFile, b: RobotFile): boolean {
 
 const starting = (example: Example): Omit<State, 'mine'> => ({
   example, robot: example.robot, task: example.task, custom: [], library: LIBRARY, seed: 0, rate: 1, sketch: example.sketch, uploaded: example.sketch, build: { state: 'shipped' },
-  phase: 'loading', error: null, playing: false, time: 0, speed: null, goal: null, events: [], serial: '', traces: new Traces([]),
+  phase: 'loading', error: null, playing: false, time: 0, speed: null, goal: null, events: [], serial: '', traces: new Traces([]), controls: [],
   asking: null, spec: null, canUndo: false, canRedo: false,
 })
 
@@ -99,6 +102,8 @@ export class Session implements BenchApi {
   private readonly left = new Map<string, Changes>()
   /** The newest of every part the person made, whichever example they made it in. */
   private readonly made = new Map<string, PartFile>()
+  /** Where each robot's knobs were left. */
+  private readonly hands = new Map<string, Record<string, number>>()
   /** Goes up whenever something else goes on the bench. */
   private bench = 0
   /** How the last build went, for when one is dropped halfway. */
@@ -180,11 +185,11 @@ export class Session implements BenchApi {
     const drawn = this.draw()
     if (isEmpty(robot)) {
       this.send({ type: 'pause' })
-      return this.set({ phase: 'empty', traces: new Traces([]) })
+      return this.set({ phase: 'empty', traces: new Traces([]), controls: [] })
     }
     if (drawn) this.drawn = this.run
     const board = boardOf(robot, library)
-    this.send({ type: 'load', run: this.run, robot, custom, task, programs: board && this.hex ? { [board]: parseHex(this.hex) } : {}, seed, play })
+    this.send({ type: 'load', run: this.run, robot, custom, task, programs: board && this.hex ? { [board]: parseHex(this.hex) } : {}, seed, hands: this.hands.get(this.state.example.id) ?? {}, play })
   }
 
   /** Shows the robot where it will start, without waiting for the simulation. Only Layout 0 is known here. */
@@ -218,7 +223,7 @@ export class Session implements BenchApi {
       const { robot, library } = this.state
       const same = this.drawn === m.run && this.loaded?.bodies.join() === m.bodies.join()
       this.loaded = { id: this.state.example.id, robot, library, task: m.task, bodies: m.bodies, poses: m.poses }
-      this.set({ phase: 'ready', traces: new Traces(m.probes, m.wires) })
+      this.set({ phase: 'ready', traces: new Traces(m.probes, m.wires), controls: m.controls })
       if (same) this.onPoses?.(m.poses, this.state.traces)
       else this.onLoaded?.(this.loaded)
       for (const draw of this.drawHooks) draw()
@@ -241,6 +246,14 @@ export class Session implements BenchApi {
     this.lastText = now
     this.waiting = {}
     this.set({ ...w, playing: m.playing })
+  }
+
+  /** Presses a button, lets it go, or turns a knob. */
+  work(id: string, value: number): void {
+    const { controls, example } = this.state
+    if (controls.find((c) => c.id === id)?.kind === 'turn') this.hands.set(example.id, { ...this.hands.get(example.id), [id]: value })
+    this.send({ type: 'control', id, value })
+    this.set({ controls: controls.map((c) => (c.id === id ? { ...c, value } : c)) })
   }
 
   toggle(): void {

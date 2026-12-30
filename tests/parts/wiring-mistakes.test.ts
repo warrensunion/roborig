@@ -82,6 +82,11 @@ it.each(MISTAKES)('catches %s', (_, rig, message) => {
   expect(new Set(found.map((p) => p.message)).size).toBe(found.length)
   for (const p of found) for (const pin of p.pins) expect(rig.parts).toHaveProperty(pin.slice(0, pin.indexOf('.')))
 })
+it('asks before running only what would do damage', () => {
+  const severity = (name: string) => check(MISTAKES.find(([n]) => n === name)![1]).map((p) => p.severity)
+  for (const harm of ['an LED with no resistor', 'a button that shorts the supply', 'a motor on a pin of the board', 'two buzzers on one pin', 'a battery on a 5 V sensor']) expect([harm, severity(harm)[0]]).toEqual([harm, 'fault'])
+  for (const harmless of ['three servos on the board’s 5 V', 'an LED the wrong way round', 'a speed wire on a pin with no PWM', 'a knob on a digital pin', 'half an LED']) expect([harmless, severity(harmless)]).toEqual([harmless, ['warning']])
+})
 it('counts what a driver passes on from the board’s 5 V', () => {
   const both = plus(swap(DRV8833, ['battery.+', 'driver.VIN'], ['uno.5V', 'driver.VIN']), { right: 'tt-motor' }, [['driver.BOUT1', 'right.M+'], ['driver.BOUT2', 'right.M-']])
   expect(says(both).join('\n')).toContain('The 2 motors on the Arduino Uno R3’s 5V can take 2.5 A when they start, and it gives 1.5 A at most.')

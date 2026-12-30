@@ -114,6 +114,14 @@ a { color: var(--mat); text-underline-offset: 2px; }
 .events .warning { background: #ffe9b8; border-color: #e5bf62; }
 .events time { font: 500 11px var(--mono); opacity: 0.8; white-space: nowrap; }
 
+.hands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 9px 18px; background: var(--panel); border-top: 1px solid var(--line); }
+.hands h2 { font-size: 13px; }
+.hands label { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+.hands input { width: 130px; accent-color: var(--mat); }
+.hands output { min-width: 5ch; font-variant-numeric: tabular-nums; }
+.hands button { touch-action: none; user-select: none; }
+.hands button[aria-pressed='true'] { background: #cfdcd8; }
+
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 18px; background: var(--panel); border-top: 1px solid var(--line); }
 .run { min-width: 104px; }
 .clock { font: 560 15px var(--mono); font-stretch: 85%; min-width: 86px; text-align: right; margin-right: 8px; }

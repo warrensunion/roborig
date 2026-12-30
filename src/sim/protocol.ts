@@ -1,4 +1,5 @@
 // Messages between the page and the worker that runs the simulation.
+import type { Control } from '../core/device.ts'
 import type { PartFile, RobotFile, TaskFile } from '../core/format.ts'
 import type { GoalReport } from './goals.ts'
 import type { SimEvent } from './simulation.ts'
@@ -16,16 +17,18 @@ export const SAMPLE_SECONDS = 0.004
 
 export type ToWorker =
   /** `custom` holds the person's own parts, which the worker can't otherwise know about. */
-  | { type: 'load'; run: number; robot: RobotFile; custom: PartFile[]; task: TaskFile; programs: Record<string, Uint8Array>; seed: number; play: boolean }
+  | { type: 'load'; run: number; robot: RobotFile; custom: PartFile[]; task: TaskFile; programs: Record<string, Uint8Array>; seed: number; /** Where each knob was left. */ hands: Record<string, number>; play: boolean }
   | { type: 'play' }
   | { type: 'pause' }
   /** 1 is real time. The simulation never goes faster than asked, and slows down rather than skip. */
   | { type: 'rate'; rate: number }
   | { type: 'serial'; text: string }
+  /** A person's hand on a button or a knob. */
+  | { type: 'control'; id: string; value: number }
 
 /** `run` counts loads, so messages from a run that was replaced can be ignored. */
 export type FromWorker =
-  | { type: 'ready'; run: number; bodies: string[]; probes: ProbeInfo[]; /** The pins joined by each wire. */ wires: string[][]; task: TaskFile; poses: Float32Array }
+  | { type: 'ready'; run: number; bodies: string[]; probes: ProbeInfo[]; controls: Control[]; /** The pins joined by each wire. */ wires: string[][]; task: TaskFile; poses: Float32Array }
   | {
       type: 'frame'
       run: number

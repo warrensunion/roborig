@@ -6,6 +6,7 @@ import { boardOf, instanceOf, isEmpty } from './build/robot.ts'
 import { useBuild } from './build/useBuild.ts'
 import { Editor } from './Editor.tsx'
 import { EXAMPLES } from './examples.ts'
+import { Hands } from './Hands.tsx'
 import { PANELS } from './panels.ts'
 import { PartCard } from './PartCard.tsx'
 import { Scope } from './Scope.tsx'
@@ -197,7 +198,10 @@ function Workbench({ session, unkept }: { session: Session; unkept: string | nul
             requestAnimationFrame(() => requestAnimationFrame(() => scene?.lookAt(pin)))
           }} /> : <Events state={state} checked={building && build.movable} />}
         </div>
-        <Transport session={session} state={state} />
+        <div>
+          <Hands session={session} state={state} />
+          <Transport session={session} state={state} />
+        </div>
         <Scope session={session} state={state} wire={build.graphed} onStop={() => build.graph(null)} />
       </main>
       <div className="right">

@@ -34,7 +34,7 @@ export const bipolarDualBridge: DeviceFactory = (ctx) => {
   for (const node of [supply, logic]) ctx.add(new Capacitor(node, ground, ctx.param('bulkFarads')))
   ctx.add(new Resistor(logic, ground, 5 / ctx.param('logicAmps')))
   const logicVolts = () => ctx.volts('5V', 'GND')
-  ctx.probe('logic', 'Its own 5 V', 'V', [0, 6], logicVolts)
+  ctx.probe('logic', 'Driver’s own 5 V', 'V', [0, 6], logicVolts)
 
   let powered = false
   let low = 0

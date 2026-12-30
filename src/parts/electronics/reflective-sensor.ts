@@ -38,8 +38,9 @@ export const reflectiveSensor: DeviceFactory = (ctx) => {
   let next = -1
   let volts = 0
   let dark: boolean | null = null
-  ctx.probe('volts', 'Darkness (AOUT)', 'V', [0, 5], () => volts, { sensed: true })
-  ctx.control('trim', 'Trimmer', 'turn', 100 * trim, (to) => (trim = to / 100))
+  ctx.probe('volts', 'Darkness', 'V', [0, 5], () => volts, { sensed: true })
+  // It only decides when DOUT changes.
+  if (digital) ctx.control('trim', 'trimmer', 'turn', 100 * trim, (to) => (trim = to / 100))
 
   const look = (i: number) => {
     const hit = ctx.physics.ray(board, eyes[i]!, [0, 0, 1], reach)

@@ -7,7 +7,7 @@ const PATIENCE = 0.1
 export const resistor: DeviceFactory = (ctx) => {
   const part = ctx.add(new Resistor(ctx.node('1'), ctx.node('2'), ctx.param('ohms')))
   const amps = () => ctx.volts('1', '2') / part.ohms
-  ctx.probe('amps', 'Current', 'A', [0, 0.05], amps)
+  ctx.probe('amps', 'Resistor current', 'A', [0, 0.05], amps)
   let hot = 0
   let told = false
   return {
