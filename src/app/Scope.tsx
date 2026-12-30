@@ -9,6 +9,8 @@ import type { Traces } from './traces.ts'
 
 const WINDOW = 4
 const AXIS = 18
+/** The least height a row can be read at. With too many of them to fit, they scroll. */
+const ROW = 20
 
 /** Room for whatever is on a wire: logic at first, and more once a battery or a motor shows up on it. */
 function wireRange(traces: Traces, channel: number, from: number): [number, number] {
@@ -141,18 +143,18 @@ export function Scope({ session, state, wire, onStop }: { session: Session; stat
   }, [session, traces, lanes])
 
   return (
-    <section className="scope" aria-label="Live measurements">
+    <section className="scope" aria-label="Live measurements" style={{ gridTemplateRows: `minmax(${ROW * lanes.reduce((sum, l) => sum + l.share, 0) + AXIS}px, 1fr)` }}>
       <ul className="lanes" style={{ paddingBottom: AXIS, gridTemplateRows: lanes.map((l) => `minmax(0, ${l.share}fr)`).join(' ') }}>
         {lanes.map((lane) => (
-          <li key={lane.key}>
-            <span className="lane-name" title={lane.key === WIRE ? lane.label : undefined}>{lane.key === WIRE ? `${portOf(wire!)}, ${nameOf(robot, library, instanceOf(wire!))}` : heading(lane)}</span>
+          <li key={lane.key}><div>
+            <span className="lane-name" title={lane.label}>{lane.key === WIRE ? `${portOf(wire!)}, ${nameOf(robot, library, instanceOf(wire!))}` : heading(lane)}</span>
             {lane.key === WIRE && <button type="button" className="plain" aria-label={`Stop graphing ${lane.label}`} title="Stop graphing this wire" onClick={onStop}>×</button>}
             {lane.traces.map((t) => (
               <span key={t.probe.id} className="lane-value" title={t.name} style={{ color: t.color }}>
                 {show(traces.latest(t.index), lane.unit, lane.range, lane.traces.length > 1)}
               </span>
             ))}
-          </li>
+          </div></li>
         ))}
       </ul>
       <canvas ref={canvas} aria-hidden="true" />

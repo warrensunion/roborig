@@ -32,8 +32,8 @@ export function lanesFor(traces: Traces, robot: RobotFile, library: PartLibrary,
     lane.traces.push({ index, probe, color: '', name: robot.parts[instance] ? nameOf(robot, library, instance) : instance })
     lanes.set(key, lane)
   })
-  // Four readings take two lines under the heading.
-  for (const lane of lanes.values()) if (lane.traces.length > 2) lane.share = 1.7
+  // Values go three to a line under the name, and need the height for it.
+  for (const lane of lanes.values()) if (lane.traces.length > 2) lane.share = lane.traces.length > 3 ? 2.4 : 1.7
   for (const lane of lanes.values()) lane.traces.forEach((t, i) => (t.color = lane.traces.length > 1 ? PAIR[i % PAIR.length]! : SINGLE[lane.key.split(' ')[0]!] ?? '#1f5b50'))
   const rank = (l: Lane) => (ORDER.indexOf(l.key.split(' ')[0]!) + 100) % 100
   const sorted = [...lanes.values()].sort((a, b) => rank(a) - rank(b))
